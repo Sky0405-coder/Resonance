@@ -342,6 +342,12 @@ class ApiClient {
   Future<ArtistDetail> artist(String id) async => ArtistDetail.fromJson(await _get('/api/artists/$id'));
 
   Future<SearchResult> search(String q) async => SearchResult.fromJson(await _get('/api/search', {'q': q}));
+  Future<List<SearchHistoryItem>> searchHistory() async => [
+    for (final item in await _get('/api/search/history') as List) SearchHistoryItem.fromJson(item),
+  ];
+  Future<void> addSearchHistory(String kind, String id) => _put('/api/search/history', {'kind': kind, 'id': id});
+  Future<void> removeSearchHistory(String kind, String id) => _delete('/api/search/history/$kind/$id');
+  Future<void> clearSearchHistory() => _delete('/api/search/history');
 
   // --- playlists ------------------------------------------------------------
 

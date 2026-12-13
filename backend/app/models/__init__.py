@@ -11,6 +11,7 @@ from app.models.collection import (
     RadioStationFavorite,
     SavedAlbum,
     SavedPlaylist,
+    SearchHistoryEntry,
     TrackLike,
 )
 from app.models.downloads import DownloadItem, DownloadRequest, QualityUpgradeAttempt
@@ -83,6 +84,7 @@ __all__ = [
     "Role",
     "SavedAlbum",
     "SavedPlaylist",
+    "SearchHistoryEntry",
     "ServerSetting",
     "SpotifyAccount",
     "SpotifyImport",

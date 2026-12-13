@@ -264,6 +264,21 @@ class SearchResult(BaseModel):
     lyrics: list[LyricsHit] = []
 
 
+class SearchHistoryIn(BaseModel):
+    kind: Literal["track", "album", "artist", "playlist"]
+    id: uuid.UUID
+
+
+class SearchHistoryItem(BaseModel):
+    """One recent search: exactly one of track, album, artist or playlist, as named by kind."""
+
+    kind: str
+    track: TrackOut | None = None
+    album: AlbumOut | None = None
+    artist: ArtistOut | None = None
+    playlist: "PlaylistOut | None" = None
+
+
 class Page[T](BaseModel):
     items: list[T]
     total: int

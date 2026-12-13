@@ -448,6 +448,35 @@ class SearchResult {
   );
 }
 
+/// A recent search: what was picked from the search results (a song played, an album, artist or playlist opened).
+class SearchHistoryItem {
+  const SearchHistoryItem({this.track, this.album, this.artist, this.playlist});
+  final Track? track;
+  final Album? album;
+  final Artist? artist;
+  final Playlist? playlist;
+
+  /// track | album | artist | playlist
+  String get kind => track != null
+      ? 'track'
+      : album != null
+      ? 'album'
+      : artist != null
+      ? 'artist'
+      : 'playlist';
+
+  String get id => track?.id ?? album?.id ?? artist?.id ?? playlist!.id;
+
+  bool same(SearchHistoryItem other) => kind == other.kind && id == other.id;
+
+  factory SearchHistoryItem.fromJson(Map<String, dynamic> j) => SearchHistoryItem(
+    track: j['track'] == null ? null : Track.fromJson(j['track']),
+    album: j['album'] == null ? null : Album.fromJson(j['album']),
+    artist: j['artist'] == null ? null : Artist.fromJson(j['artist']),
+    playlist: j['playlist'] == null ? null : Playlist.fromJson(j['playlist']),
+  );
+}
+
 class Invite {
   const Invite({
     required this.id,

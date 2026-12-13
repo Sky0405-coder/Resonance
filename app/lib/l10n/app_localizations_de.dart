@@ -120,6 +120,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get searchInLyrics => 'In Songtexten';
 
   @override
+  String get searchRecent => 'Zuletzt gesucht';
+
+  @override
+  String get searchClearHistory => 'Suchverlauf löschen';
+
+  @override
+  String get searchRemoveFromHistory => 'Aus dem Suchverlauf entfernen';
+
+  @override
   String searchLyricsLine(String line) {
     return '„$line“';
   }

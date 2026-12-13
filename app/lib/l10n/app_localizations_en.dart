@@ -119,6 +119,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchInLyrics => 'In lyrics';
 
   @override
+  String get searchRecent => 'Recent searches';
+
+  @override
+  String get searchClearHistory => 'Clear recent searches';
+
+  @override
+  String get searchRemoveFromHistory => 'Remove from recent searches';
+
+  @override
   String searchLyricsLine(String line) {
     return '“$line”';
   }

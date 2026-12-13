@@ -34,6 +34,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   String _query = '';
 
   @override
+  void initState() {
+    super.initState();
+    // Keeps the recent searches loaded while searching, so picks are added to the list already shown.
+    ref.listenManual(searchHistoryProvider, (_, _) {});
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
@@ -97,6 +104,7 @@ class _Results extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(searchProvider(query));
+    void remember(SearchHistoryItem item) => ref.read(searchHistoryProvider.notifier).add(item);
     return AsyncBody(
       value: value,
       builder: (r) {
@@ -118,21 +126,46 @@ class _Results extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: TrackRow(
                     track: t,
-                    onPlay: () => playMusic(context, ref, r.tracks, index: i, contextId: 'search'),
+                    onPlay: () {
+                      remember(SearchHistoryItem(track: t));
+                      playMusic(context, ref, r.tracks, index: i, contextId: 'search');
+                    },
                   ),
                 ),
             ],
             Shelf(
               title: context.l10n.commonArtists,
-              children: [for (final a in r.artists) ArtistCard(artist: a)],
+              children: [
+                for (final a in r.artists)
+                  ArtistCard(
+                    artist: a,
+                    onOpen: () => remember(SearchHistoryItem(artist: a)),
+                  ),
+              ],
             ),
             Shelf(
               title: context.l10n.commonAlbums,
-              children: [for (final a in r.albums) AlbumCard(album: a, onPlay: () => playAlbum(context, ref, a.id))],
+              children: [
+                for (final a in r.albums)
+                  AlbumCard(
+                    album: a,
+                    onOpen: () => remember(SearchHistoryItem(album: a)),
+                    onPlay: () {
+                      remember(SearchHistoryItem(album: a));
+                      playAlbum(context, ref, a.id);
+                    },
+                  ),
+              ],
             ),
             Shelf(
               title: context.l10n.libraryPlaylists,
-              children: [for (final p in r.playlists) PlaylistCard(playlist: p)],
+              children: [
+                for (final p in r.playlists)
+                  PlaylistCard(
+                    playlist: p,
+                    onOpen: () => remember(SearchHistoryItem(playlist: p)),
+                  ),
+              ],
             ),
             if (r.lyrics.isNotEmpty) ...[
               _Heading(context.l10n.searchInLyrics),
@@ -141,8 +174,10 @@ class _Results extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: LyricsHitRow(
                     hit: hit,
-                    onPlay: () =>
-                        playMusic(context, ref, [for (final h in r.lyrics) h.track], index: i, contextId: 'search'),
+                    onPlay: () {
+                      remember(SearchHistoryItem(track: hit.track));
+                      playMusic(context, ref, [for (final h in r.lyrics) h.track], index: i, contextId: 'search');
+                    },
                   ),
                 ),
             ],
@@ -151,6 +186,89 @@ class _Results extends ConsumerWidget {
         );
       },
     );
+  }
+}
+
+/// What was last picked from the search results, like Spotify's recent searches: a tap plays the song or opens the
+/// album, artist or playlist again (and moves it to the top), the cross removes it.
+class RecentSearches extends ConsumerWidget {
+  const RecentSearches({super.key, required this.items});
+  final List<SearchHistoryItem> items;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final history = ref.read(searchHistoryProvider.notifier);
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Heading(l10n.searchRecent),
+        for (final item in items)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              leading: SizedBox.square(dimension: 48, child: _image(item)),
+              title: Text(_title(item), maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(
+                _subtitle(context, item),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Palette.textMuted),
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.close, color: Palette.textMuted),
+                tooltip: l10n.searchRemoveFromHistory,
+                onPressed: () => history.remove(item),
+              ),
+              onTap: () {
+                history.add(item);
+                switch (item.kind) {
+                  case 'track':
+                    playMusic(context, ref, [item.track!], contextId: 'search');
+                  case 'album':
+                    context.push('/album/${item.id}');
+                  case 'artist':
+                    context.push('/artist/${item.id}');
+                  default:
+                    context.push('/playlist/${item.id}');
+                }
+              },
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: OutlinedButton(onPressed: history.clear, child: Text(l10n.searchClearHistory)),
+        ),
+      ],
+    );
+  }
+
+  static Widget _image(SearchHistoryItem item) => switch (item.kind) {
+    'track' => CoverImage(albumId: item.track!.album.id, size: 64),
+    'album' => CoverImage(albumId: item.album!.hasCover ? item.album!.id : null, size: 64, icon: Icons.album),
+    'artist' => ClipOval(child: ArtistImage(artist: item.artist!, size: 64)),
+    _ =>
+      item.playlist!.mixKey == 'discover-weekly' && item.playlist!.coverKey == null
+          ? const DiscoverCover()
+          : PlaylistCover(
+              playlistId: item.playlist!.id,
+              coverKey: item.playlist!.coverKey,
+              albumIds: item.playlist!.coverAlbumIds,
+            ),
+  };
+
+  static String _title(SearchHistoryItem item) =>
+      item.track?.title ?? item.album?.title ?? item.artist?.name ?? item.playlist!.name;
+
+  static String _subtitle(BuildContext context, SearchHistoryItem item) {
+    final l10n = context.l10n;
+    return switch (item.kind) {
+      'track' => '${l10n.commonSong} • ${item.track!.artist.name}',
+      'album' => '${l10n.commonAlbum} • ${item.album!.artist.name}',
+      'artist' => l10n.commonArtist,
+      _ => '${l10n.commonPlaylist} • ${item.playlist!.owner.name}',
+    };
   }
 }
 
@@ -173,10 +291,12 @@ class _BrowseAll extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final artists = ref.watch(allArtistsProvider);
     final mixes = ref.watch(mixesProvider).value;
+    final recent = ref.watch(searchHistoryProvider).value ?? const [];
     return AsyncBody(
       value: artists,
       builder: (list) => CustomScrollView(
         slivers: [
+          if (recent.isNotEmpty) SliverToBoxAdapter(child: RecentSearches(items: recent)),
           // Charts, genre and decade mixes to browse, like Spotify's categories.
           if (mixes != null)
             SliverToBoxAdapter(

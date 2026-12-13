@@ -116,6 +116,45 @@ final searchProvider = FutureProvider.autoDispose.family<SearchResult, String>(
   (ref, q) => ref.watch(apiProvider).search(q),
 );
 
+/// Recent searches (synced through the server, so every device shows the same), newest first. Changes show at once
+/// and are sent in the background; offline the list simply stays as it is.
+final searchHistoryProvider = AsyncNotifierProvider.autoDispose<SearchHistory, List<SearchHistoryItem>>(
+  SearchHistory.new,
+);
+
+class SearchHistory extends AsyncNotifier<List<SearchHistoryItem>> {
+  static const size = 10;
+
+  @override
+  Future<List<SearchHistoryItem>> build() => ref.watch(apiProvider).searchHistory();
+
+  List<SearchHistoryItem> get _items => state.value ?? const [];
+
+  /// Puts what was picked from the search results at the top.
+  void add(SearchHistoryItem item) {
+    final sent = ref.read(apiProvider).addSearchHistory(item.kind, item.id);
+    if (state.hasValue) {
+      state = AsyncData([item, ..._items.where((other) => !other.same(item))].take(size).toList());
+      sent.catchError((_) {});
+    } else {
+      // Still loading: the list from the server would replace a change made now, so it is loaded again instead.
+      sent.then((_) {
+        if (ref.mounted) ref.invalidateSelf();
+      }, onError: (_) {});
+    }
+  }
+
+  void remove(SearchHistoryItem item) {
+    state = AsyncData([..._items.where((other) => !other.same(item))]);
+    ref.read(apiProvider).removeSearchHistory(item.kind, item.id).catchError((_) {});
+  }
+
+  void clear() {
+    state = const AsyncData([]);
+    ref.read(apiProvider).clearSearchHistory().catchError((_) {});
+  }
+}
+
 /// Per-album counter bumped when an admin replaces a cover, so cached images are fetched again.
 final coverVersionsProvider = NotifierProvider<CoverVersions, Map<String, int>>(CoverVersions.new);
 

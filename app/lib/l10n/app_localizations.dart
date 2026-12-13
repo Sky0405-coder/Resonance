@@ -290,6 +290,24 @@ abstract class AppLocalizations {
   /// **'In Songtexten'**
   String get searchInLyrics;
 
+  /// No description provided for @searchRecent.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuletzt gesucht'**
+  String get searchRecent;
+
+  /// No description provided for @searchClearHistory.
+  ///
+  /// In de, this message translates to:
+  /// **'Suchverlauf löschen'**
+  String get searchClearHistory;
+
+  /// No description provided for @searchRemoveFromHistory.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus dem Suchverlauf entfernen'**
+  String get searchRemoveFromHistory;
+
   /// No description provided for @searchLyricsLine.
   ///
   /// In de, this message translates to:

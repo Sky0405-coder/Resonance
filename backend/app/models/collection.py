@@ -148,6 +148,21 @@ class SavedPlaylist(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class SearchHistoryEntry(Base):
+    """What the user picked from search results (played a song, opened an album, artist or playlist), newest first in
+    "recent searches"."""
+
+    __tablename__ = "search_history"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "item_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # track | album | artist | playlist
+    kind: Mapped[str] = mapped_column(String(16))
+    item_id: Mapped[uuid.UUID]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class PlayEvent(Base):
     """Listening history; basis for 'recently played', mixes and scrobbling."""
 

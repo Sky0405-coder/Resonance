@@ -9,10 +9,12 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 
 from app.api import diagnostics
 from app.api.catalog import _track as catalog_track
+from app.api.playlists import visible as visible_playlist
 from app.api.requests import _out as request_out
 from app.deps import DB, AdminUser, CurrentUser
 from app.i18n import language, translate
@@ -22,6 +24,7 @@ from app.models import (
     PlayEvent,
     Playlist,
     SavedAlbum,
+    SearchHistoryEntry,
     Track,
     TrackMixPoints,
 )
@@ -38,6 +41,8 @@ from app.schemas import (
     MissingTracksOut,
     Page,
     RedownloadIn,
+    SearchHistoryIn,
+    SearchHistoryItem,
     SearchResult,
     TrackOut,
 )
@@ -602,3 +607,91 @@ async def search(
             )
         ],
     )
+
+
+# --- recent searches ----------------------------------------------------------
+
+# Spotify shows about this many; older picks drop out.
+SEARCH_HISTORY_SIZE = 10
+
+
+@router.get("/search/history", response_model=list[SearchHistoryItem])
+async def search_history(user: CurrentUser, db: DB, request: Request) -> list[SearchHistoryItem]:
+    """What the user last picked from search results, newest first; deleted songs, albums and artists and playlists
+    they can no longer see are left out."""
+    entries = list(
+        await db.scalars(
+            select(SearchHistoryEntry)
+            .where(SearchHistoryEntry.user_id == user.id)
+            .order_by(SearchHistoryEntry.created_at.desc())
+            .limit(SEARCH_HISTORY_SIZE)
+        )
+    )
+    ids: dict[str, list[uuid.UUID]] = {}
+    for entry in entries:
+        ids.setdefault(entry.kind, []).append(entry.item_id)
+    lang = language(request)
+    found: dict[tuple[str, uuid.UUID], object] = {}
+    if ids.get("track"):
+        rows = await db.scalars(
+            select(Track).options(*track_options()).where(Track.id.in_(ids["track"]), Track.is_temporary.is_(False))
+        )
+        for track in await tracks_out(db, user, list(rows)):
+            found["track", track.id] = track
+    if ids.get("album"):
+        rows = await db.scalars(select(Album).options(*album_options()).where(Album.id.in_(ids["album"])))
+        for album in await albums_out(db, list(rows)):
+            found["album", album.id] = album
+    if ids.get("artist"):
+        rows = await db.scalars(select(Artist).where(Artist.id.in_(ids["artist"])))
+        for artist in await artists_out(db, list(rows), lang):
+            found["artist", artist.id] = artist
+    if ids.get("playlist"):
+        rows = await db.scalars(select(Playlist).where(Playlist.id.in_(ids["playlist"]), visible_playlist(user)))
+        for playlist in await playlists_out(db, list(rows), user.id, lang):
+            found["playlist", playlist.id] = playlist
+    return [
+        SearchHistoryItem(kind=entry.kind, **{entry.kind: found[entry.kind, entry.item_id]})
+        for entry in entries
+        if (entry.kind, entry.item_id) in found
+    ]
+
+
+@router.put("/search/history", status_code=status.HTTP_204_NO_CONTENT)
+async def add_search_history(body: SearchHistoryIn, user: CurrentUser, db: DB) -> None:
+    """Puts a pick from the search results at the top of the recent searches."""
+    await db.execute(
+        insert(SearchHistoryEntry)
+        .values(user_id=user.id, kind=body.kind, item_id=body.id)
+        .on_conflict_do_update(
+            index_elements=["user_id", "kind", "item_id"], set_={"created_at": func.clock_timestamp()}
+        )
+    )
+    keep = (
+        select(SearchHistoryEntry.id)
+        .where(SearchHistoryEntry.user_id == user.id)
+        .order_by(SearchHistoryEntry.created_at.desc())
+        .limit(SEARCH_HISTORY_SIZE)
+    )
+    await db.execute(
+        delete(SearchHistoryEntry).where(SearchHistoryEntry.user_id == user.id, SearchHistoryEntry.id.not_in(keep))
+    )
+    await db.commit()
+
+
+@router.delete("/search/history/{kind}/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_search_history(
+    kind: Literal["track", "album", "artist", "playlist"], item_id: uuid.UUID, user: CurrentUser, db: DB
+) -> None:
+    await db.execute(
+        delete(SearchHistoryEntry).where(
+            SearchHistoryEntry.user_id == user.id, SearchHistoryEntry.kind == kind, SearchHistoryEntry.item_id == item_id
+        )
+    )
+    await db.commit()
+
+
+@router.delete("/search/history", status_code=status.HTTP_204_NO_CONTENT)
+async def clear_search_history(user: CurrentUser, db: DB) -> None:
+    await db.execute(delete(SearchHistoryEntry).where(SearchHistoryEntry.user_id == user.id))
+    await db.commit()

@@ -434,23 +434,32 @@ class PlayButton extends StatelessWidget {
 }
 
 class AlbumCard extends StatelessWidget {
-  const AlbumCard({super.key, required this.album, this.onPlay});
+  const AlbumCard({super.key, required this.album, this.onPlay, this.onOpen});
   final Album album;
   final VoidCallback? onPlay;
+
+  /// Called when the card is tapped, before the album opens.
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) => MediaCard(
     image: CoverImage(albumId: album.hasCover ? album.id : null, icon: Icons.album),
     title: album.title,
     subtitle: [if (album.year != null) '${album.year}', album.artist.name].join(' • '),
-    onTap: () => context.push('/album/${album.id}'),
+    onTap: () {
+      onOpen?.call();
+      context.push('/album/${album.id}');
+    },
     onPlay: onPlay,
   );
 }
 
 class ArtistCard extends StatelessWidget {
-  const ArtistCard({super.key, required this.artist});
+  const ArtistCard({super.key, required this.artist, this.onOpen});
   final Artist artist;
+
+  /// Called when the card is tapped, before the artist opens.
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) => MediaCard(
@@ -458,13 +467,19 @@ class ArtistCard extends StatelessWidget {
     image: ArtistImage(artist: artist),
     title: artist.name,
     subtitle: context.l10n.commonArtist,
-    onTap: () => context.push('/artist/${artist.id}'),
+    onTap: () {
+      onOpen?.call();
+      context.push('/artist/${artist.id}');
+    },
   );
 }
 
 class PlaylistCard extends StatelessWidget {
-  const PlaylistCard({super.key, required this.playlist});
+  const PlaylistCard({super.key, required this.playlist, this.onOpen});
   final Playlist playlist;
+
+  /// Called when the card is tapped, before the playlist opens.
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) => MediaCard(
@@ -475,7 +490,10 @@ class PlaylistCard extends StatelessWidget {
     subtitle: playlist.isMix && playlist.description != null
         ? playlist.description!
         : context.l10n.libraryPlaylistBy((playlist.owner.name).toString()),
-    onTap: () => context.push('/playlist/${playlist.id}'),
+    onTap: () {
+      onOpen?.call();
+      context.push('/playlist/${playlist.id}');
+    },
   );
 }
 
