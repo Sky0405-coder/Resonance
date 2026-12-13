@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.7.14",
+    "date": "2026-12-13",
+    "de": [
+      "Suchverlauf: Bei leerem Suchfeld zeigt „Zuletzt gesucht“ die letzten zehn Treffer, die du aus der Suche abgespielt oder geöffnet hast: Songs, Alben, Künstler und Playlists. Ein Tipp spielt oder öffnet sie wieder, das ✕ entfernt einen Eintrag, „Suchverlauf löschen“ alle.",
+      "Der Suchverlauf gehört zu deinem Konto und ist auf allen Geräten derselbe."
+    ],
+    "en": [
+      "Recent searches: with an empty search box, \"Recent searches\" shows the last ten results you played or opened from search: songs, albums, artists and playlists. A tap plays or opens one again, the ✕ removes an entry, \"Clear recent searches\" removes all.",
+      "Recent searches belong to your account and are the same on every device."
+    ]
+  },
+  {
     "version": "1.7.13",
     "date": "2026-11-25",
     "de": [
