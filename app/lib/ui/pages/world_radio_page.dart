@@ -159,6 +159,7 @@ class _WorldRadioPageState extends ConsumerState<WorldRadioPage> {
   Future<void> _chooseCountry() async {
     final code = await showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => _CountrySheet(selected: _country),
     );

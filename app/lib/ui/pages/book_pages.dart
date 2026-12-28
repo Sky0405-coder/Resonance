@@ -586,6 +586,8 @@ Future<void> _showCatalogBook(BuildContext context, WidgetRef ref, CatalogBook h
   var language = status?.defaultLanguage ?? 'de';
   await showModalBottomSheet<void>(
     context: context,
+    // Above the mini player, which would cover the button.
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (sheet) => StatefulBuilder(
@@ -912,6 +914,7 @@ Future<void> _deleteBook(BuildContext context, WidgetRef ref, Book book) async {
 Future<void> showBookImport(BuildContext context, WidgetRef ref) async {
   final choice = await showModalBottomSheet<String>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     builder: (sheet) => SafeArea(
       child: Column(

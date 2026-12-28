@@ -361,6 +361,7 @@ class SettingsPage extends ConsumerWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showModalBottomSheet<void>(
                 context: context,
+                useRootNavigator: true,
                 isScrollControlled: true,
                 builder: (_) => FractionallySizedBox(heightFactor: 0.85, child: VisualizerThemeSheet(accent: accent)),
               ),
