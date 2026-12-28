@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.7.16",
+    "date": "2026-12-28",
+    "de": [
+      "E-Books anfragen klappt auf dem Handy wieder: Der Knopf war hinter dem Mini-Player versteckt. Dasselbe gilt für den Bücher-Import, die Länderauswahl im Weltradio und den Visualizer-Stil."
+    ],
+    "en": [
+      "Requesting ebooks works on phones again: the button was hidden behind the mini player. The same goes for the book import, the country list in world radio and the visualizer style."
+    ]
+  },
+  {
     "version": "1.7.15",
     "date": "2026-12-28",
     "de": [
