@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.7.17",
+    "date": "2026-12-28",
+    "de": [
+      "Usenet-Downloads klappen jetzt auch mit NZBFinder: Die Seite hat Resonance bisher abgewiesen, deshalb kamen weder E-Books noch Alben von dort.",
+      "Bei E-Books lädt Resonance keine Fortsetzung mehr statt des gesuchten Buchs, zum Beispiel „Dune Messiah“ statt „Dune“.",
+      "Wenn ein Anbieter ein E-Book nicht herausgibt, steht der Grund jetzt bei der Anfrage, und „Erneut versuchen“ probiert denselben Treffer noch einmal."
+    ],
+    "en": [
+      "Usenet downloads now work with NZBFinder too: the site used to turn Resonance away, so neither ebooks nor albums arrived from there.",
+      "For ebooks, Resonance no longer downloads a sequel instead of the book you asked for, such as “Dune Messiah” instead of “Dune”.",
+      "When a provider does not hand over an ebook, the request now says why, and “Retry” tries the same result again."
+    ]
+  },
+  {
     "version": "1.7.16",
     "date": "2026-12-28",
     "de": [
