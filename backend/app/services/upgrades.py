@@ -138,7 +138,7 @@ async def run_once() -> None:
         return
     async with _run_lock, SessionLocal() as db:
         cfg = await load_config(db)
-        if not (cfg.downloads.quality_upgrade_enabled and cfg.downloads.torrent_enabled):
+        if not (cfg.downloads.quality_upgrade_enabled and cfg.downloads.releases_enabled):
             return
         if await db.scalar(
             select(DownloadRequest.id)

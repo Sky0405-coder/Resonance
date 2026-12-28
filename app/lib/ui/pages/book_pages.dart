@@ -11,6 +11,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../offline/media_downloads.dart';
+import '../../reader/reading.dart';
 import '../widgets/collection.dart';
 import '../widgets/common.dart';
 import '../widgets/media_download.dart';
@@ -18,6 +19,7 @@ import '../widgets/media_widgets.dart';
 import '../widgets/track_list.dart';
 import 'audiobook_pages.dart';
 import 'podcast_pages.dart';
+import 'reader_page.dart';
 
 String _statusText(AppLocalizations l10n, String status) => switch (status) {
   'pending_approval' => l10n.booksStatusPending,
@@ -207,6 +209,7 @@ class _EbooksView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final recent = ref.watch(bookLibraryProvider((q: null, author: null, series: null, sort: 'added')));
     final all = ref.watch(bookLibraryProvider((q: null, author: null, series: null, sort: 'title')));
+    final reading = ref.watch(readingBooksProvider).value ?? const [];
     final requests = ref.watch(bookRequestsProvider(false));
     final active = requests.value?.where((r) => r.active).toList() ?? const <BookRequest>[];
     final heading = Theme.of(context).textTheme.titleLarge;
@@ -215,6 +218,7 @@ class _EbooksView extends ConsumerWidget {
       onRefresh: () async {
         _refreshLibrary(ref);
         ref.invalidate(bookRequestsProvider);
+        ref.invalidate(readingBooksProvider);
       },
       child: CustomScrollView(
         slivers: [
@@ -265,6 +269,14 @@ class _EbooksView extends ConsumerWidget {
                     for (final r in active) _RequestTile(request: r, admin: false),
                   ],
                 ),
+              ),
+            ),
+          if (reading.isNotEmpty)
+            SliverToBoxAdapter(
+              child: _BookShelf(
+                title: context.l10n.readerContinue,
+                books: [for (final r in reading) r.book],
+                progress: {for (final r in reading) r.book.id: r.percentage},
               ),
             ),
           // With a small library the shelf would only repeat the grid below.
@@ -320,9 +332,12 @@ class _EbooksView extends ConsumerWidget {
 
 /// Horizontal row of book cards with a heading, like the music shelves on the home page.
 class _BookShelf extends StatelessWidget {
-  const _BookShelf({required this.title, required this.books});
+  const _BookShelf({required this.title, required this.books, this.progress = const {}});
   final String title;
   final List<Book> books;
+
+  /// Share read by book id; these open where the user left off.
+  final Map<String, double> progress;
 
   @override
   Widget build(BuildContext context) {
@@ -344,7 +359,7 @@ class _BookShelf extends StatelessWidget {
               itemCount: books.length,
               itemBuilder: (_, i) => SizedBox(
                 width: width,
-                child: _BookCard(book: books[i]),
+                child: _BookCard(book: books[i], progress: progress[books[i].id]),
               ),
             ),
           ),
@@ -354,17 +369,38 @@ class _BookShelf extends StatelessWidget {
   }
 }
 
-class _BookCard extends StatelessWidget {
-  const _BookCard({required this.book});
+class _BookCard extends ConsumerWidget {
+  const _BookCard({required this.book, this.progress});
   final Book book;
+  final double? progress;
 
   @override
-  Widget build(BuildContext context) => MediaCard(
-    image: BookCover(bookId: book.hasCover ? book.id : null),
-    title: book.title,
-    subtitle: book.authorText,
-    onTap: () => context.push('/books/item/${book.id}'),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cover = BookCover(bookId: book.hasCover ? book.id : null);
+    return MediaCard(
+      image: progress == null
+          ? cover
+          : Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                cover,
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 4,
+                    borderRadius: BorderRadius.circular(2),
+                    backgroundColor: Colors.black54,
+                  ),
+                ),
+              ],
+            ),
+      title: book.title,
+      subtitle: book.authorText,
+      onTap: () =>
+          progress != null && book.canRead ? openReader(context, ref, book.id) : context.push('/books/item/${book.id}'),
+    );
+  }
 }
 
 class _BookTile extends StatelessWidget {
@@ -732,8 +768,10 @@ class BookPage extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  if (b.canRead)
+                    _ReadButton(id: b.id)
                   // Once on the device it opens from there, also offline.
-                  if (local != null)
+                  else if (local != null)
                     FilledButton.icon(
                       icon: const Icon(Icons.menu_book),
                       label: Text(context.l10n.mediaOpen),
@@ -750,6 +788,19 @@ class BookPage extends ConsumerWidget {
                     ),
                   const SizedBox(width: 8),
                   MediaDownloadButton(kind: 'ebook', id: b.id, onAdd: (downloads) => downloads.addEbook(b.id)),
+                  // Other reader apps stay an option: with the file on the device, else as a download in the browser.
+                  if (b.canRead)
+                    IconButton(
+                      tooltip: local != null ? context.l10n.readerOpenExternal : context.l10n.booksDownload,
+                      icon: Icon(local != null ? Icons.open_in_new : Icons.file_download_outlined),
+                      color: Palette.textMuted,
+                      onPressed: () => local != null
+                          ? openEbookFile(context, downloads.filePath(local, 0))
+                          : launchUrl(
+                              Uri.parse(ref.read(apiProvider).bookFileUrl(b.id)),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                    ),
                 ],
               ),
               if (b.description != null) ...[const SizedBox(height: 24), Text(b.description!)],
@@ -757,6 +808,22 @@ class BookPage extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _ReadButton extends ConsumerWidget {
+  const _ReadButton({required this.id});
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final place = ref.watch(bookPlaceProvider(id)).value;
+    final started = place != null && place.percentage > 0 && place.percentage < 0.99;
+    return FilledButton.icon(
+      icon: const Icon(Icons.menu_book),
+      label: Text(started ? context.l10n.readerContinueAt((place.percentage * 100).floor()) : context.l10n.readerRead),
+      onPressed: () => openReader(context, ref, id),
     );
   }
 }

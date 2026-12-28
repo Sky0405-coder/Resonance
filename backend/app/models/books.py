@@ -59,6 +59,8 @@ class BookRequest(Base):
     language: Mapped[str] = mapped_column(String(8))
     cover_url: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(24), index=True)
+    # Where the download (torrent_*) comes from: "usenet" or "torrent".
+    protocol: Mapped[str | None] = mapped_column(String(8))
     torrent_name: Mapped[str | None] = mapped_column(Text)
     torrent_hash: Mapped[str | None] = mapped_column(String(64))
     progress: Mapped[float] = mapped_column(Float, default=0)

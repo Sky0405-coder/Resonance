@@ -1,9 +1,10 @@
 import asyncio
+import json
 import os
 import shutil
 import uuid
 from collections import Counter
-from datetime import datetime
+from datetime import UTC, datetime
 from email.message import Message
 from pathlib import Path
 from typing import Annotated, Literal
@@ -22,14 +23,15 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, HttpUrl
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import String, cast, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.config import get_settings
 from app.deps import DB, AdminUser, CurrentUser
 from app.i18n import language, translate
-from app.models import Book, BookRequest, User
+from app.models import Book, BookProgress, BookRequest, User
 from app.schemas import ORM, Page, UserRef
 from app.services.books import catalog
 from app.services.books.epub import write_epub
@@ -37,6 +39,7 @@ from app.services.books.importer import (
     BookImportError,
     file_hash,
     import_book,
+    koreader_hash,
     library_target,
     remove_empty_parents,
     validate_file,
@@ -129,6 +132,7 @@ class BookRequestOut(ORM):
     language: str
     cover_url: str | None
     status: str
+    protocol: str | None
     torrent_name: str | None
     torrent_hash: str | None
     progress: float
@@ -140,6 +144,31 @@ class BookRequestOut(ORM):
     updated_at: datetime
     user: UserRef
     book: BookOut | None
+
+
+class ReadingIn(BaseModel):
+    """Where the app's reader is: a chapter of the EPUB's reading order and the characters before it in there."""
+
+    chapter: int = Field(ge=0, le=100_000)
+    offset: int = Field(ge=0, le=100_000_000)
+    percentage: float = Field(ge=0, le=1)
+    device: str = Field("", max_length=128)
+    # When it was read; offline reading arrives later. Now when missing.
+    updated_at: datetime | None = None
+
+
+class ReadingOut(BaseModel):
+    # Without a chapter only the percentage is known (from KOReader).
+    chapter: int | None = None
+    offset: int | None = None
+    percentage: float = 0
+    device: str | None = None
+    updated_at: datetime | None = None
+
+
+class ReadingBook(BaseModel):
+    book: BookOut
+    percentage: float
 
 
 class RejectIn(BaseModel):
@@ -231,7 +260,7 @@ async def status(user: CurrentUser, db: DB) -> dict:
     cfg = await load_config(db)
     return {
         "enabled": cfg.books.enabled,
-        "requests_enabled": cfg.books.enabled and cfg.downloads.torrent_enabled,
+        "requests_enabled": cfg.books.enabled and cfg.downloads.releases_enabled,
         "default_language": cfg.books.default_language,
         "can_import": cfg.books.enabled,
     }
@@ -424,6 +453,81 @@ async def series(user: CurrentUser, db: DB) -> list[dict]:
     return await series_entries(db)
 
 
+def reading_key(id: uuid.UUID) -> str:
+    return f"book:{id}"
+
+
+def reading_out(row: BookProgress) -> ReadingOut:
+    values = {"percentage": row.percentage, "device": row.device or None, "updated_at": row.updated_at}
+    if row.document.startswith("book:"):
+        try:
+            place = json.loads(row.progress)
+            values.update(chapter=int(place["chapter"]), offset=int(place["offset"]))
+        except (ValueError, KeyError, TypeError):
+            pass
+    return ReadingOut(**values)
+
+
+@router.get("/library/reading", response_model=list[ReadingBook])
+async def reading(user: CurrentUser, db: DB) -> list[ReadingBook]:
+    """The books the user is in the middle of, last read first."""
+    rows = await db.execute(
+        select(Book, BookProgress.percentage)
+        .join(BookProgress, BookProgress.document == func.concat("book:", cast(Book.id, String)))
+        .where(BookProgress.user_id == user.id, BookProgress.percentage < 0.99)
+        .order_by(BookProgress.updated_at.desc())
+        .limit(20)
+    )
+    return [ReadingBook(book=book_out(book), percentage=percentage) for book, percentage in rows]
+
+
+@router.get("/library/{id}/progress", response_model=ReadingOut)
+async def reading_place(id: uuid.UUID, user: CurrentUser, db: DB) -> ReadingOut:
+    book = await get_book(db, id)
+    documents = [reading_key(id)]
+    path = get_settings().books_dir / "library" / book.path
+    try:
+        documents.append(await asyncio.to_thread(koreader_hash, path))
+    except OSError:
+        pass
+    row = await db.scalar(
+        select(BookProgress)
+        .where(BookProgress.user_id == user.id, BookProgress.document.in_(documents))
+        .order_by(BookProgress.updated_at.desc())
+        .limit(1)
+    )
+    return reading_out(row) if row else ReadingOut()
+
+
+@router.put("/library/{id}/progress", response_model=ReadingOut)
+async def save_reading_place(id: uuid.UUID, body: ReadingIn, user: CurrentUser, db: DB) -> ReadingOut:
+    """Keeps the newest place; one that was read earlier (offline) does not replace it. Returns the one kept."""
+    await get_book(db, id)
+    now = datetime.now(UTC)
+    at = body.updated_at or now
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    key = reading_key(id)
+    values = {
+        "progress": json.dumps({"chapter": body.chapter, "offset": body.offset}),
+        "percentage": body.percentage,
+        "device": body.device,
+        "device_id": "",
+        "updated_at": min(at, now),
+    }
+    await db.execute(
+        insert(BookProgress)
+        .values(user_id=user.id, document=key, **values)
+        .on_conflict_do_update(
+            index_elements=[BookProgress.user_id, BookProgress.document],
+            set_=values,
+            where=BookProgress.updated_at <= values["updated_at"],
+        )
+    )
+    await db.commit()
+    return reading_out(await db.get(BookProgress, (user.id, key), populate_existing=True))
+
+
 @router.get("/library/{id}", response_model=BookOut)
 async def book_detail(id: uuid.UUID, user: CurrentUser, db: DB) -> BookOut:
     return book_out(await get_book(db, id))
@@ -476,6 +580,7 @@ async def delete_book(id: uuid.UUID, admin: AdminUser, db: DB) -> None:
     path.unlink(missing_ok=True)
     path.with_name("cover.jpg").unlink(missing_ok=True)
     remove_empty_parents(path.parent, root)
+    await db.execute(delete(BookProgress).where(BookProgress.document == reading_key(id)))
     await db.delete(book)
     await db.commit()
 

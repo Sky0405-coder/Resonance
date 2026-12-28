@@ -16,6 +16,7 @@ import '../core/podcasts.dart';
 import '../core/session.dart';
 import '../l10n/l10n.dart';
 import '../l10n/locale.dart';
+import '../reader/reading.dart';
 import 'offline_store.dart';
 
 // Podcast episodes, audiobooks and ebooks saved on the device, apart from the music downloads: each is one item
@@ -379,6 +380,7 @@ class MediaDownloadsController extends Notifier<MediaDownloadsState> {
     if (!session.loggedIn || session.offline) return;
     if (state.failed.isNotEmpty) _publish(failed: const {});
     flush().ignore();
+    ref.read(readingProvider).flush().ignore();
     _startWorker();
   }
 

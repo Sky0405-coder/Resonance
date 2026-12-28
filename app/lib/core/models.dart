@@ -916,6 +916,7 @@ class DownloadRequest {
     required this.createdAt,
     this.coverUrl,
     this.note,
+    this.protocol,
     this.torrentStatus,
     this.torrentName,
     this.torrentProgress = 0,
@@ -938,6 +939,9 @@ class DownloadRequest {
   final int doneCount;
   final int failedCount;
   final DateTime createdAt;
+
+  /// Where the whole release comes from: `usenet` or `torrent`.
+  final String? protocol;
   final String? torrentStatus;
   final String? torrentName;
   final double torrentProgress;
@@ -963,6 +967,7 @@ class DownloadRequest {
     doneCount: j['done_count'],
     failedCount: j['failed_count'],
     createdAt: DateTime.parse(j['created_at']),
+    protocol: j['protocol'],
     torrentStatus: j['torrent_status'],
     torrentName: j['torrent_name'],
     torrentProgress: (j['torrent_progress'] as num?)?.toDouble() ?? 0,

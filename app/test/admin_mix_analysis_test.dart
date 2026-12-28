@@ -24,6 +24,7 @@ class _AdminApi extends ApiClient {
   int lyricsCalls = 0;
   bool backgroundFetch = true;
   Map<String, dynamic> library = {};
+  Map<String, dynamic> downloads = {};
   Map<String, dynamic>? lastPatch;
 
   @override
@@ -59,6 +60,7 @@ class _AdminApi extends ApiClient {
       'auto_approve_requests': true,
       'daily_limit_enabled': true,
       'daily_limit_per_user': 50,
+      ...downloads,
     },
     'lyrics': {'background_fetch': backgroundFetch},
     'library': library,
@@ -68,9 +70,16 @@ class _AdminApi extends ApiClient {
   Future<Map<String, dynamic>> patchAdminConfig(Map<String, dynamic> patch) async {
     lastPatch = patch;
     if (patch['lyrics'] case {'background_fetch': final bool fetch}) backgroundFetch = fetch;
+    if (patch['downloads'] case final Map<String, dynamic> changes) downloads = {...downloads, ...changes};
     if (patch['library'] case final Map<String, dynamic> changes) library = {...library, ...changes};
     return adminConfig();
   }
+
+  @override
+  Future<Map<String, dynamic>> torrentStatus() async => {
+    'prowlarr': {'ok': false, 'message': 'No Usenet indexer in Prowlarr'},
+    'sabnzbd': {'ok': true, 'message': 'Version 5.2.0'},
+  };
 
   @override
   Future<Job?> genreFillStatus() async => null;
@@ -203,6 +212,39 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('Usenet settings show once it is on and test the connection', (tester) async {
+    final api = _AdminApi((total: 0, analyzed: 0, failed: 0));
+    await _showAdmin(tester, api, 'en');
+    DefaultTabController.of(tester.element(find.byType(TabBar))).animateTo(5);
+    await tester.pumpAndSettle();
+    final settingsList = find
+        .byWidgetPredicate((widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down)
+        .last;
+    final toggle = find.widgetWithText(SwitchListTile, 'Usenet for albums and ebooks');
+    await tester.scrollUntilVisible(toggle, 400, scrollable: settingsList);
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('SABnzbd address'), findsNothing);
+    expect(find.text('Prowlarr API key'), findsNothing);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(api.lastPatch, {
+      'downloads': {'usenet_enabled': true},
+    });
+    for (final title in ['SABnzbd address', 'SABnzbd API key', 'Prowlarr API key', 'Test connection']) {
+      await tester.scrollUntilVisible(find.text(title), 100, scrollable: settingsList);
+    }
+    // qBittorrent's settings belong to torrents.
+    expect(find.text('qBittorrent username'), findsNothing);
+    await tester.ensureVisible(find.text('Test connection'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test connection'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No Usenet indexer in Prowlarr'), findsOneWidget);
+    expect(find.textContaining('Version 5.2.0'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('thread count and pause times show only with the analysis on', (tester) async {
     final api = _AdminApi((total: 0, analyzed: 0, failed: 0));

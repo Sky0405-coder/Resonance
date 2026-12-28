@@ -708,6 +708,22 @@ class ApiClient {
     )).data,
   );
 
+  /// Where the user is in a book, also with another device or KOReader.
+  Future<Map<String, dynamic>> bookProgress(String id) async =>
+      Map<String, dynamic>.from(await booksGet('/library/$id/progress'));
+  Future<void> saveBookProgress(String id, Map<String, dynamic> place) =>
+      _put('/api/books/library/$id/progress', place);
+
+  Future<Uint8List> bookBytes(String id, {void Function(int received, int total)? onProgress}) => _call(
+    () async => Uint8List.fromList(
+      (await _dio.get<List<int>>(
+        '/api/books/library/$id/file',
+        options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(minutes: 10)),
+        onReceiveProgress: onProgress,
+      )).data!,
+    ),
+  );
+
   /// File and cover URLs carry the token so browsers and image widgets can load them.
   String bookFileUrl(String id) => '$baseUrl/api/books/library/$id/file?token=$token';
   String bookCoverUrl(String id) => '$baseUrl/api/books/library/$id/cover?token=$token';

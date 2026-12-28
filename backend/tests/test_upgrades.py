@@ -420,7 +420,7 @@ async def test_torrent_import(upgrade_env: SimpleNamespace, file_quality: str) -
         assert [item.status for item in finished.items] == (
             ["done", "done", "failed"] if file_quality == "better" else ["exists", "exists", "failed"]
         )
-        assert finished.items[-1].error == "Nicht im Torrent enthalten"
+        assert finished.items[-1].error == "Nicht im Download enthalten"
         assert all(item.error is None and item.track_id == ids[index] for index, item in enumerate(finished.items[:2]))
         assert (await db.get(TrackLike, like_id)).track_id == ids[0]
         assert (await db.get(PlaylistEntry, entry_id)).track_id == ids[0]

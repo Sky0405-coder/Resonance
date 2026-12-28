@@ -17,7 +17,7 @@ from sqlalchemy import select
 from app.api import books as books_api
 from app.config import get_settings
 from app.db import Base, SessionLocal, engine
-from app.models import Book, BookRequest, User
+from app.models import Book, BookProgress, BookRequest, User
 from app.services.books import catalog
 from app.services.books import manager as manager_module
 from app.services.books.epub import read_epub
@@ -26,6 +26,7 @@ from app.services.books.manager import BookManager
 from app.services.server_config import BooksConfig, ServerConfig, update_config
 from tests.conftest import auth, register
 from tests.test_books_epub import make_epub
+from tests.test_usenet import Sab, add_sab
 
 
 class Gateway:
@@ -747,3 +748,107 @@ async def test_audible_duplicates_fill_empty_fields(env: SimpleNamespace) -> Non
     rows = await catalog.search(ServerConfig(), "Schwarm", "de")
     assert len(rows) == 1 and rows[0].ref == "audible:a1"
     assert rows[0].series == "Serie" and rows[0].description == "Filled"
+
+
+async def test_usenet_before_torrents(env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    sab = Sab(env.tmp / "complete")
+    sab.root.mkdir()
+    add_sab(sab, monkeypatch, env.gateway)
+    await config(downloads={"usenet_enabled": True, "sabnzbd_url": "http://sab.test", "sabnzbd_api_key": "sab-key"})
+    nzb = {"protocol": "usenet", "magnetUrl": None, "seeders": None}
+    env.gateway.results = [
+        env.gateway.result("torrent"),
+        {**env.gateway.result("u2"), **nzb, "grabs": 1, "downloadUrl": "https://prowlarr.test/nzb/u2"},
+        {**env.gateway.result("u1"), **nzb, "grabs": 5, "downloadUrl": "https://prowlarr.test/nzb/u1"},
+    ]
+    id = uuid.UUID((await request_book(env)).json()["id"])
+    assert await env.manager.process_one()
+    row = await detail(env, id)
+    assert (row["status"], row["protocol"]) == ("downloading", "usenet")
+    assert sab.jobs["nzo-0"]["cat"] == "resonance-books"
+    sab.finish("Failed")
+    await env.manager._poll(id)
+    assert not sab.jobs and (await detail(env, id))["status"] == "queued"
+
+    # The last attempt is left for torrents.
+    other = uuid.UUID((await request_book(env, title="Anderes")).json()["id"])
+    async with SessionLocal() as db:
+        row = await db.get(BookRequest, other)
+        row.title, row.attempts = "Der Schwarm", 2
+        await db.commit()
+    assert await env.manager.process_one()
+    make_epub(sab.finish() / "book.epub")
+    folder = Path(sab.jobs["nzo-0"]["storage"])
+    await env.manager._poll(id)
+    row = await detail(env, id)
+    assert row["status"] == "done" and not sab.jobs and not folder.exists()
+    async with SessionLocal() as db:
+        assert (await db.scalar(select(Book))).source == "usenet"
+    assert await env.manager.process_one()
+    assert (await detail(env, other))["protocol"] == "torrent"
+
+
+async def test_usenet_down_goes_straight_to_torrents(env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    sab = Sab(env.tmp / "complete")
+    sab.up = False
+    add_sab(sab, monkeypatch, env.gateway)
+    await config(downloads={"usenet_enabled": True, "sabnzbd_url": "http://sab.test", "sabnzbd_api_key": "sab-key"})
+    usenet = {"protocol": "usenet", "magnetUrl": None, "downloadUrl": "https://prowlarr.test/nzb/u1"}
+    env.gateway.results = [env.gateway.result("torrent"), {**env.gateway.result("u1"), **usenet}]
+    id = (await request_book(env)).json()["id"]
+    assert await env.manager.process_one() and await env.manager.process_one()
+    assert (await detail(env, id))["protocol"] == "torrent"
+
+
+async def test_reading_place(env: SimpleNamespace) -> None:
+    user, other = auth(env.user["token"]), auth(env.other["token"])
+    book = (await upload(env, make_epub(env.tmp / "read.epub")))["book"]
+    path = f"/api/books/library/{book['id']}/progress"
+
+    async def titles(headers: dict) -> list[str]:
+        return [r["book"]["id"] for r in (await env.client.get("/api/books/library/reading", headers=headers)).json()]
+
+    empty = {"chapter": None, "offset": None, "percentage": 0, "device": None, "updated_at": None}
+    assert (await env.client.get(path, headers=user)).json() == empty and await titles(user) == []
+    body = {"chapter": 2, "offset": 345, "percentage": 0.4, "device": "Handy"}
+    saved = (await env.client.put(path, headers=user, json=body)).json()
+    assert saved | body == saved and (await env.client.get(path, headers=user)).json() == saved
+    assert await titles(user) == [book["id"]] and await titles(other) == []
+    assert (await env.client.get(path, headers=other)).json() == empty
+
+    # Read offline before that: arrives too late to count.
+    old = {**body, "chapter": 1, "updated_at": (datetime.now(UTC) - timedelta(hours=1)).isoformat()}
+    assert (await env.client.put(path, headers=user, json=old)).json()["chapter"] == 2
+    # A clock that runs ahead does not block later places.
+    ahead = {**body, "chapter": 3, "updated_at": (datetime.now(UTC) + timedelta(days=1)).isoformat()}
+    assert (await env.client.put(path, headers=user, json=ahead)).json()["chapter"] == 3
+    assert (await env.client.put(path, headers=user, json=body)).json()["chapter"] == 2
+
+    # KOReader went further since then: only its percentage can be used.
+    file = next((env.root / "library").rglob("*.epub"))
+    data = file.read_bytes()
+    samples = [data[at : at + 1024] for at in (0, *(1024 << (2 * i) for i in range(11))) if at < len(data)]
+    async with SessionLocal() as db:
+        db.add(
+            BookProgress(
+                user_id=uuid.UUID(env.user["user"]["id"]),
+                document=hashlib.md5(b"".join(samples)).hexdigest(),
+                progress="/body/DocFragment[5]/body/p[3]/text().0",
+                percentage=0.7,
+                device="Kobo",
+                device_id="k",
+                updated_at=datetime.now(UTC) + timedelta(seconds=1),
+            )
+        )
+        await db.commit()
+    row = (await env.client.get(path, headers=user)).json()
+    assert (row["chapter"], row["percentage"], row["device"]) == (None, 0.7, "Kobo")
+
+    # Finished books are no longer offered; a deleted book leaves nothing behind.
+    assert (await env.client.put(path, headers=user, json={**body, "percentage": 1})).status_code == 200
+    assert await titles(user) == []
+    assert (await env.client.put(path, headers=user, json={**body, "percentage": 2})).status_code == 422
+    await env.client.delete(f"/api/books/library/{book['id']}", headers=auth(env.admin["token"]))
+    assert (await env.client.put(path, headers=user, json=body)).status_code == 404
+    async with SessionLocal() as db:
+        assert not list(await db.scalars(select(BookProgress).where(BookProgress.document.like("book:%"))))

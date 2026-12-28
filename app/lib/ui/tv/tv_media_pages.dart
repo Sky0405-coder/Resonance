@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/audiobooks.dart';
 import '../../core/books.dart';
+import '../../reader/reading.dart';
+import '../pages/reader_page.dart';
 import '../../core/podcasts.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -128,6 +130,22 @@ class TvMediaPage extends ConsumerWidget {
     }
 
     if (ebooks) {
+      final reading = ref.watch(readingBooksProvider).value ?? const [];
+      if (reading.isNotEmpty) {
+        shelves.add(
+          TvShelfData(context.l10n.readerContinue, [
+            for (final row in reading)
+              TvCardData(
+                title: row.book.title,
+                subtitle: '${(row.percentage * 100).floor()} %',
+                image: BookCover(bookId: row.book.id),
+                onActivate: () => row.book.canRead
+                    ? openReader(context, ref, row.book.id)
+                    : context.push('/books/item/${row.book.id}'),
+              ),
+          ]),
+        );
+      }
       final libraryBooks = books?.value ?? const <Book>[];
       if (libraryBooks.isNotEmpty) {
         shelves.add(

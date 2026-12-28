@@ -115,6 +115,23 @@ _EXACT: dict[str, str] = {
     "Bild zu groß": "Image is too large",
     "Song wurde gelöscht": "Song was deleted",
     "Nicht im Torrent enthalten": "Not included in the torrent",
+    "Nicht im Download enthalten": "Not included in the download",
+    "Usenet-Download verschwunden": "Usenet download disappeared",
+    "Usenet-Download ohne Fortschritt": "Usenet download is not making progress",
+    "Usenet-Download unvollständig": "Usenet download is incomplete",
+    "Keine gültige NZB-Datei": "Not a valid NZB file",
+    "SABnzbd nicht erreichbar": "SABnzbd is unavailable",
+    "Ungültige SABnzbd-Antwort": "Invalid SABnzbd response",
+    "SABnzbd-API-Schlüssel ist falsch": "The SABnzbd API key is wrong",
+    "SABnzbd hat die NZB-Datei nicht angenommen": "SABnzbd did not accept the NZB file",
+    "SABnzbd lehnt den Hostnamen ab (in SABnzbd unter „host_whitelist“ eintragen)": (
+        "SABnzbd refuses the hostname (add it to “host_whitelist” in SABnzbd)"
+    ),
+    "SABnzbd verweigert den Zugriff (API-Schlüssel und „host_whitelist“ prüfen)": (
+        "SABnzbd denies access (check the API key and “host_whitelist”)"
+    ),
+    "Keine SABnzbd-Adresse eingetragen": "No SABnzbd address configured",
+    "Kein Usenet-Indexer in Prowlarr": "No Usenet indexer in Prowlarr",
     "Torrents sind deaktiviert": "Torrents are disabled",
     "Torrent-Downloadadresse fehlt": "Torrent download address is missing",
     "Keine gültige cookies.txt-Datei": "Not a valid cookies.txt file",
@@ -242,6 +259,15 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
     (
         re.compile(r"Prowlarr-Anfrage fehlgeschlagen \(HTTP (?P<status>\d+)\)"),
         r"Prowlarr request failed (HTTP \g<status>)",
+    ),
+    (
+        re.compile(r"SABnzbd-Anfrage fehlgeschlagen \(HTTP (?P<status>\d+)\)"),
+        r"SABnzbd request failed (HTTP \g<status>)",
+    ),
+    (re.compile(r"SABnzbd-Fehler: (?P<error>.*)"), r"SABnzbd error: \g<error>"),
+    (
+        re.compile(r"SABnzbd-Ordner hier nicht erreichbar: (?P<path>.*)"),
+        r"SABnzbd's folder cannot be reached from here: \g<path>",
     ),
     (
         re.compile(r"qBittorrent-Anfrage fehlgeschlagen \(HTTP (?P<status>\d+)\)"),

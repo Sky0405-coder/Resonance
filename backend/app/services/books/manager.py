@@ -23,16 +23,22 @@ from app.services.books.select import choose_book
 from app.services.books.text import BOOK_FORMATS, last_name, work_key
 from app.services.server_config import load_config
 from app.services.torrents import TorrentError, obtain_source, prowlarr
+from app.services.torrents.client import download_client
 from app.services.torrents.qbittorrent import QBittorrent
+from app.services.torrents.sabnzbd import SABnzbd, check_nzb
 
 log = logging.getLogger(__name__)
+
+CATEGORY = "resonance-books"
+# Attempts per request; with Usenet the last one is left for torrents when both are on.
+MAX_ATTEMPTS = 3
 
 
 async def create_request(db: AsyncSession, user: User, body: dict) -> tuple[BookRequest, bool]:
     cfg = await load_config(db)
     if not cfg.books.enabled:
         raise HTTPException(409, "Bücher sind nicht aktiviert")
-    if not cfg.downloads.torrent_enabled:
+    if not cfg.downloads.releases_enabled:
         raise HTTPException(409, "Automatische Downloads sind deaktiviert")
     key = work_key(body["title"], body["authors"])
     if await db.scalar(select(Book.id).where(Book.match_key == key)):
@@ -122,7 +128,7 @@ class BookManager:
     async def process_one(self) -> bool:
         async with SessionLocal() as db:
             cfg = await load_config(db)
-            if not cfg.books.enabled or not cfg.downloads.torrent_enabled:
+            if not cfg.books.enabled or not cfg.downloads.releases_enabled:
                 return False
             request = await db.scalar(
                 select(BookRequest)
@@ -145,24 +151,37 @@ class BookManager:
                 cfg = await load_config(db)
             queries = [f"{last_name(request.authors[0])} {request.title}"] if request.authors else []
             queries.append(request.title)
-            chosen = None
+            # Usenet first, torrents second; the last attempt is kept for torrents.
+            usenet = cfg.downloads.usenet_enabled and (
+                not cfg.downloads.torrent_enabled or request.attempts < MAX_ATTEMPTS - 1
+            )
+            protocols = ["usenet"] * usenet + ["torrent"] * cfg.downloads.torrent_enabled
+            found: dict[str, dict] = {}
             for query in queries:
                 results = await prowlarr.search(cfg, query, categories=[7000, 7020])
-                chosen = choose_book(
-                    results,
-                    request.title,
-                    request.authors,
-                    request.language,
-                    cfg.downloads.torrent_min_seeders,
-                    request.exclude_guids,
-                )
-                if chosen is not None:
+                for protocol in protocols:
+                    match = choose_book(
+                        results,
+                        request.title,
+                        request.authors,
+                        request.language,
+                        cfg.downloads.torrent_min_seeders,
+                        request.exclude_guids,
+                        protocol,
+                    )
+                    if match is not None:
+                        found.setdefault(protocol, match)
+                if protocols[0] in found:
                     break
+            protocol = next((p for p in protocols if p in found), None)
+            chosen = found.get(protocol) if protocol else None
             if chosen is None:
                 await self._fail(request_id, "Kein passender Download gefunden")
                 return
             try:
                 source = await obtain_source(chosen)
+                if protocol == "usenet":
+                    check_nzb(source)
             except TorrentError as e:
                 # Broken link of this result: exclude it and search again (the worker picks the request up).
                 async with SessionLocal() as db:
@@ -170,7 +189,7 @@ class BookManager:
                     if request is not None and request.status == "searching":
                         request.exclude_guids = [*request.exclude_guids, chosen.get("guid", "")]
                         request.attempts += 1
-                        request.status = "queued" if request.attempts < 3 else "failed"
+                        request.status = "queued" if request.attempts < MAX_ATTEMPTS else "failed"
                         request.error = str(e)
                         await db.commit()
                 self.wake()
@@ -179,10 +198,25 @@ class BookManager:
                 request = await db.scalar(select(BookRequest).where(BookRequest.id == request_id).with_for_update())
                 if request is None or request.status != "searching":
                     return
-                async with QBittorrent(cfg) as qb:
-                    await qb.create_category("resonance-books", "/data/downloads/books")
-                    await qb.add(source, str(request.id), category="resonance-books", savepath="/data/downloads/books")
+                if protocol == "usenet":
+                    try:
+                        async with SABnzbd(cfg) as sab:
+                            await sab.add(source, str(request.id), category=CATEGORY, name=chosen["title"])
+                    except TorrentError as e:
+                        if not cfg.downloads.torrent_enabled:
+                            raise
+                        # SABnzbd is down or misconfigured: go straight to the attempt that uses torrents.
+                        log.warning("Usenet book download not started: %s", e)
+                        request.attempts, request.status = MAX_ATTEMPTS - 1, "queued"
+                        await db.commit()
+                        self.wake()
+                        return
+                else:
+                    async with QBittorrent(cfg) as qb:
+                        await qb.create_category(CATEGORY, "/data/downloads/books")
+                        await qb.add(source, str(request.id), category=CATEGORY, savepath="/data/downloads/books")
                 request.status = "downloading"
+                request.protocol = protocol
                 request.torrent_name = chosen["title"]
                 request.torrent_hash = None
                 request.progress = 0
@@ -228,10 +262,15 @@ class BookManager:
         try:
             async with SessionLocal() as db:
                 cfg = await load_config(db)
-            async with QBittorrent(cfg) as qb:
-                info = await qb.info(str(request_id), category="resonance-books")
+                protocol = await db.scalar(select(BookRequest.protocol).where(BookRequest.id == request_id))
+            usenet = protocol == "usenet"
+            async with download_client(cfg, protocol) as client:
+                info = await client.info(str(request_id), category=CATEGORY)
             if info is None:
-                await self._retry(request_id, "Torrent verschwunden")
+                await self._retry(request_id, "Usenet-Download verschwunden" if usenet else "Torrent verschwunden")
+                return
+            if info.get("state") == "error" and usenet:
+                await self._retry(request_id, "Usenet-Download unvollständig")
                 return
             async with SessionLocal() as db:
                 request = await db.scalar(select(BookRequest).where(BookRequest.id == request_id).with_for_update())
@@ -239,7 +278,9 @@ class BookManager:
                     return
                 now = datetime.now(UTC)
                 request.torrent_hash = info["hash"]
-                if info["progress"] > request.progress:
+                # Unpacking, or waiting behind other jobs in SABnzbd, is not a stall.
+                waiting = usenet and info["state"] == "queuedDL"
+                if info["progress"] > request.progress or waiting:
                     request.progress = info["progress"]
                     request.progress_at = now
                 stalled = request.progress_at is not None and now - request.progress_at >= timedelta(
@@ -249,9 +290,11 @@ class BookManager:
             if info["progress"] >= 1:
                 await self._import_torrent(request_id, info)
             elif stalled:
-                await self._retry(request_id, "Torrent ohne Fortschritt")
+                await self._retry(
+                    request_id, "Usenet-Download ohne Fortschritt" if usenet else "Torrent ohne Fortschritt"
+                )
         except TorrentError as e:
-            # qBittorrent briefly unreachable (e.g. VPN reconnecting): keep waiting, the stall timeout still applies.
+            # Briefly unreachable (e.g. VPN reconnecting): keep waiting, the stall timeout still applies.
             log.warning("Book torrent poll failed for %s: %s", request_id, e)
 
     async def _import_torrent(self, request_id: uuid.UUID, info: dict) -> None:
@@ -263,8 +306,9 @@ class BookManager:
                 cfg = await load_config(db)
                 request.status = "importing"
                 await db.commit()
-                async with QBittorrent(cfg) as qb:
-                    files = await qb.files(info["hash"])
+                protocol = request.protocol or "torrent"
+                async with download_client(cfg, protocol) as client:
+                    files = await client.files(info["hash"])
                 candidates = []
                 root = Path(info["save_path"]).resolve()
                 for file in files:
@@ -280,7 +324,7 @@ class BookManager:
                     if language and language != request.language:
                         raise BookImportError("Falsche Sprache")
                 try:
-                    book = await import_book(db, path, copy=True, origin="torrent", user=None, request=request)
+                    book = await import_book(db, path, copy=True, origin=protocol, user=None, request=request)
                 except BookImportError as e:
                     if e.book is None:
                         raise
@@ -296,42 +340,46 @@ class BookManager:
                 request.status, request.book_id, request.progress, request.error = "done", book.id, 1, None
                 await db.commit()
                 self._guids.pop(request_id, None)
+                if protocol == "usenet":
+                    # Nothing to seed: the library has its own copy.
+                    async with download_client(cfg, protocol) as client:
+                        await self._delete_download(client, request)
         except (BookImportError, TorrentError) as e:
             await self._retry(request_id, str(e))
         except Exception:
             log.exception("Book torrent import failed")
             await self._retry(request_id, "Import fehlgeschlagen")
 
-    async def _delete_torrent(self, qb: QBittorrent, request: BookRequest) -> None:
+    async def _delete_download(self, qb: QBittorrent | SABnzbd, request: BookRequest) -> None:
         try:
             hash = request.torrent_hash
             if not hash:
-                info = await qb.info(str(request.id), category="resonance-books")
+                info = await qb.info(str(request.id), category=CATEGORY)
                 hash = info["hash"] if info else None
             if hash:
                 await qb.delete(hash, True)
         except TorrentError:
-            log.warning("Cannot delete book torrent: %s", request.id)
+            log.warning("Cannot delete book download: %s", request.id)
 
     async def _retry(self, request_id: uuid.UUID, reason: str) -> None:
         async with SessionLocal() as db:
             request = await db.scalar(select(BookRequest).where(BookRequest.id == request_id).with_for_update())
             if request is None or request.status not in {"downloading", "importing"}:
                 return
-            async with QBittorrent(await load_config(db)) as qb:
-                await self._delete_torrent(qb, request)
+            async with download_client(await load_config(db), request.protocol) as qb:
+                await self._delete_download(qb, request)
             guid = self._guids.pop(request_id, None)
             if guid and guid not in request.exclude_guids:
                 request.exclude_guids = [*request.exclude_guids, guid]
-            request.status = "queued" if request.attempts < 3 else "failed"
+            request.status = "queued" if request.attempts < MAX_ATTEMPTS else "failed"
             request.error = reason
             await db.commit()
         self.wake()
 
     async def cancel(self, db: AsyncSession, request: BookRequest) -> None:
         if request.status == "downloading":
-            async with QBittorrent(await load_config(db)) as qb:
-                await self._delete_torrent(qb, request)
+            async with download_client(await load_config(db), request.protocol) as qb:
+                await self._delete_download(qb, request)
         request.status = "cancelled"
         self._guids.pop(request.id, None)
         await db.commit()
@@ -339,7 +387,7 @@ class BookManager:
     async def torrent_cleanup(self) -> int:
         async with SessionLocal() as db:
             cfg = await load_config(db)
-            if not cfg.books.enabled or not cfg.downloads.torrent_enabled:
+            if not cfg.books.enabled or not cfg.downloads.releases_enabled:
                 return 0
             busy = {
                 str(id)
@@ -348,9 +396,20 @@ class BookManager:
                 )
             }
         deleted = 0
+        if cfg.downloads.usenet_enabled:
+            try:
+                async with SABnzbd(cfg) as sab:
+                    for job in await sab.all(category=CATEGORY):
+                        if not any(id in job["name"] for id in busy):
+                            await sab.delete(job["hash"], True)
+                            deleted += 1
+            except TorrentError as e:
+                log.warning("Usenet cleanup failed: %s", e)
+        if not cfg.downloads.torrent_enabled:
+            return deleted
         cutoff = time.time() - cfg.downloads.torrent_seed_days * 86400
         async with QBittorrent(cfg) as qb:
-            for torrent in await qb.all(category="resonance-books"):
+            for torrent in await qb.all(category=CATEGORY):
                 tags = {tag.strip() for tag in str(torrent.get("tags") or "").split(",")}
                 completed = torrent.get("completion_on") or 0
                 if torrent.get("progress", 0) < 1 or completed <= 0 or tags & busy:

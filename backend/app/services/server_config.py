@@ -66,6 +66,11 @@ class DownloadConfig(BaseModel):
     # Imported torrents are deleted (with their files) after seeding this many days or once qBittorrent stopped them.
     torrent_seed_days: int = Field(7, ge=0, le=365)
     prowlarr_api_key: str = ""
+    # Usenet (Prowlarr + SABnzbd) for albums, quality upgrades and ebooks, tried before torrents. SABnzbd's folder for
+    # finished downloads must be mounted here under the same path.
+    usenet_enabled: bool = False
+    sabnzbd_url: str = ""
+    sabnzbd_api_key: str = ""
     qbittorrent_username: str = "admin"
     qbittorrent_password: str = ""
     # Replace low-quality (e.g. YouTube) files with better releases when found.
@@ -74,6 +79,19 @@ class DownloadConfig(BaseModel):
     daily_limit_per_user: int = Field(50, ge=1, le=10000)
     # Requests from non-admins need approval unless this is on.
     auto_approve_requests: bool = True
+
+    @field_validator("sabnzbd_url")
+    @classmethod
+    def validate_sabnzbd_url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if value and not value.startswith(("http://", "https://")):
+            raise ValueError("Ungültige Adresse")
+        return value
+
+    @property
+    def releases_enabled(self) -> bool:
+        """Whole releases (albums, books) can be downloaded, from Usenet or torrents."""
+        return self.torrent_enabled or self.usenet_enabled
 
 
 class LyricsConfig(BaseModel):

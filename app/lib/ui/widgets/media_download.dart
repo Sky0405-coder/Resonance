@@ -12,6 +12,7 @@ import '../../l10n/l10n.dart';
 import '../../l10n/locale.dart';
 import '../../offline/media_downloads.dart';
 import '../../player/player.dart';
+import '../pages/reader_page.dart';
 import 'catalog.dart';
 import 'common.dart';
 import 'offline.dart';
@@ -85,7 +86,8 @@ class _MediaDownloadButtonState extends ConsumerState<MediaDownloadButton> {
   }
 }
 
-/// Plays a downloaded episode or audiobook, or opens a downloaded ebook in a reader app.
+/// Plays a downloaded episode or audiobook, or opens a downloaded ebook: in the reader, or in another app when it is
+/// not an EPUB.
 Future<void> openMediaDownload(BuildContext context, WidgetRef ref, MediaDownload item) async {
   try {
     switch (item.kind) {
@@ -94,6 +96,8 @@ Future<void> openMediaDownload(BuildContext context, WidgetRef ref, MediaDownloa
       case 'audiobook':
         final l10n = lookupAppLocalizations(ref.read(appLocaleProvider));
         await ref.read(playerProvider.notifier).playBook(AbsItem.fromJson(item.data, l10n));
+      case 'ebook' when item.book.canRead:
+        await openReader(context, ref, item.id);
       default:
         await openEbookFile(context, ref.read(mediaDownloadsProvider).filePath(item, 0));
     }

@@ -25,6 +25,10 @@ class DownloadRequest(Base):
     status: Mapped[str] = mapped_column(String(24), index=True)
     is_temporary: Mapped[bool] = mapped_column(default=False)
     note: Mapped[str | None] = mapped_column(Text)
+    # Where the release (torrent_*) comes from: "usenet" or "torrent".
+    protocol: Mapped[str | None] = mapped_column(String(8))
+    # Usenet results already tried (Prowlarr guids): a broken upload stays broken.
+    usenet_tried: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default="[]", default=list)
     torrent_status: Mapped[str | None] = mapped_column(String(16))
     torrent_name: Mapped[str | None] = mapped_column(Text)
     torrent_progress: Mapped[float] = mapped_column(Float, default=0)

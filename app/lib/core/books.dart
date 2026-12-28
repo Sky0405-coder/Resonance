@@ -59,6 +59,9 @@ class Book {
 
   String get authorText => authors.join(', ');
 
+  /// Whether the app's own reader can show it.
+  bool get canRead => format.toLowerCase() == 'epub';
+
   factory Book.fromJson(Map<String, dynamic> j) => Book(
     id: j['id'],
     title: j['title'] ?? '',

@@ -53,6 +53,20 @@ def file_hash(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def koreader_hash(path: Path) -> str:
+    """The id under which KOReader syncs this file: an MD5 over a few samples of it (its "binary" method)."""
+    digest = hashlib.md5()
+    size = path.stat().st_size
+    with path.open("rb") as file:
+        # KOReader's first offset is 1024 << -2, which is 0 in LuaJIT's 32-bit arithmetic.
+        for offset in (0, *(1024 << (2 * i) for i in range(11))):
+            if offset >= size:
+                break
+            file.seek(offset)
+            digest.update(file.read(1024))
+    return digest.hexdigest()
+
+
 def library_target(title: str, authors: list[str], ext: str, current: Path | None = None) -> Path:
     target = get_settings().books_dir / "library" / relpath_for(title, authors, ext)
     folder = target.parent

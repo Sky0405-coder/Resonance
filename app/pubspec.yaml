@@ -67,6 +67,9 @@ dependencies:
   window_manager: ^0.5.2
   background_downloader: ^9.6.4
   gamepads: ^0.1.12
+  archive: ^4.8.3
+  html: ^0.15.8
+  xml: ^7.0.1
 
 dev_dependencies:
   flutter_test:
@@ -93,6 +96,20 @@ flutter:
 
   assets:
     - assets/changelog.json
+    - assets/fonts/PT_Serif-OFL.txt
+
+  # The ebook reader's serif, the same on every platform (the web has no system fonts).
+  fonts:
+    - family: PT Serif
+      fonts:
+        - asset: assets/fonts/PT_Serif-Web-Regular.ttf
+        - asset: assets/fonts/PT_Serif-Web-Italic.ttf
+          style: italic
+        - asset: assets/fonts/PT_Serif-Web-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PT_Serif-Web-BoldItalic.ttf
+          weight: 700
+          style: italic
 
   # To add assets to your application, add an assets section, like this:
   # assets:

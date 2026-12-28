@@ -28,6 +28,7 @@ import 'ui/pages/audiobook_stats_page.dart';
 import 'ui/pages/podcast_pages.dart';
 import 'ui/pages/auth_pages.dart';
 import 'ui/pages/book_pages.dart';
+import 'ui/pages/reader_page.dart';
 import 'ui/pages/browse_pages.dart';
 import 'ui/pages/changelog_page.dart';
 import 'ui/pages/collection_pages.dart';
@@ -107,6 +108,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Outside the shell so it opens above the now-playing page and the mini player.
       GoRoute(path: '/queue', builder: (_, _) => const QueuePage()),
       GoRoute(path: '/lyrics', builder: (_, _) => const LyricsPage()),
+      GoRoute(
+        path: '/read/:id',
+        builder: (_, s) => ReaderPage(id: s.pathParameters['id']!),
+      ),
       GoRoute(path: '/changelog', builder: (_, _) => const ChangelogPage()),
       GoRoute(
         path: '/wrapped',

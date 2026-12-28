@@ -634,6 +634,8 @@ class DownloadRequestOut(ORM):
     status: str
     is_temporary: bool
     note: str | None
+    # Where the release (torrent_*) comes from: usenet | torrent
+    protocol: str | None
     torrent_status: str | None
     torrent_name: str | None
     torrent_progress: float

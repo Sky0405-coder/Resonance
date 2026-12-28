@@ -932,6 +932,7 @@ class _ItemRow extends ConsumerWidget {
                     item.artist,
                     requestStatusLabel(context.l10n, item.status),
                     if (item.source == 'youtube') context.l10n.catalogYouTubeMusic,
+                    if (item.source == 'usenet') context.l10n.downloadsUsenet,
                     if (item.source == 'torrent') context.l10n.downloadsTorrent,
                     if (item.source == 'soundcloud') 'SoundCloud',
                     if (item.source == 'bandcamp') 'Bandcamp',
@@ -970,8 +971,13 @@ class _ItemRow extends ConsumerWidget {
 
 String _torrentLabel(AppLocalizations l10n, DownloadRequest r) => switch (r.torrentStatus) {
   'searching' => l10n.downloadsSearchingTorrent,
+  'downloading' when r.protocol == 'usenet' => l10n.downloadsUsenetProgress(
+    r.torrentName ?? '',
+    (r.torrentProgress * 100).round(),
+  ),
   'downloading' => l10n.downloadsTorrentProgress((r.torrentName ?? '').toString(), (r.torrentProgress * 100).round()),
   'importing' => l10n.downloadsImportingTorrent,
+  'done' when r.protocol == 'usenet' => l10n.downloadsUsenetName(r.torrentName ?? ''),
   'done' => l10n.downloadsTorrentName((r.torrentName ?? '').toString()),
   'failed' => l10n.downloadsTorrentFallback((r.torrentError == null ? '' : ' (${r.torrentError})').toString()),
   _ => '',

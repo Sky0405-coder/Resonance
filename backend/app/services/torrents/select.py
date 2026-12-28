@@ -26,16 +26,24 @@ def choose(results: list[dict], artist: str, album: str, total_duration: float, 
     return candidates[0] if candidates else None
 
 
-def ranked(results: list[dict], artist: str, album: str, total_duration: float, min_seeders: int) -> list[dict]:
-    """Matching torrents, best first (format, then seeders, then the smaller one)."""
+def ranked(
+    results: list[dict],
+    artist: str,
+    album: str,
+    total_duration: float,
+    min_seeders: int,
+    protocol: str = "torrent",
+) -> list[dict]:
+    """Matching releases of a protocol, best first (format, then seeders or Usenet grabs, then the smaller one)."""
     candidates = []
     album = clean_album(album)
     for result in results:
         # Some indexers (e.g. The Pirate Bay) return HTML entities: "Radio-Aktivit&auml;t".
         title = html.unescape(result.get("title", ""))
-        seeders = result.get("seeders") or 0
+        usenet = protocol == "usenet"
+        seeders = result.get("grabs" if usenet else "seeders") or 0
         size = result.get("size") or 0
-        if result.get("protocol") != "torrent" or seeders < min_seeders:
+        if result.get("protocol") != protocol or (not usenet and seeders < min_seeders):
             continue
         wanted = album if artist.casefold() == "various artists" else f"{artist} {album}"
         if fuzz.token_set_ratio(norm(wanted), norm(title)) < 80:

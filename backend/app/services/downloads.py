@@ -30,7 +30,7 @@ from app.services.matching import match_tracks, name_key
 from app.services.musicbrainz import TrackMeta
 from app.services.resolve import explicit_album_id, explicit_track_id, resolve_album, resolve_track
 from app.services.scanner import AUDIO_EXTENSIONS, import_file, import_files
-from app.services.server_config import load_config
+from app.services.server_config import ServerConfig, load_config
 from app.services.sources.bandcamp import track_url as bandcamp_track_url
 from app.services.sources.base import Cancelled
 from app.services.sources.soundcloud import track_url
@@ -38,7 +38,9 @@ from app.services.sources.youtube import norm, video_id
 from app.services.tagger import fetch_cover, write_tags
 from app.services.tags import TrackTags, embedded_cover, read_tags
 from app.services.torrents import TorrentError, obtain_source, prowlarr
+from app.services.torrents.client import download_client
 from app.services.torrents.qbittorrent import QBittorrent
+from app.services.torrents.sabnzbd import SABnzbd, check_nzb
 from app.services.torrents.select import ranked, search_query
 
 log = logging.getLogger(__name__)
@@ -58,6 +60,10 @@ SKIP_ERRORS = {
 }
 # Matching torrents tried per album when a result has no working download link.
 TORRENT_TRIES = 3
+# Usenet uploads tried per album (many are incomplete) before torrents and the other sources.
+USENET_TRIES = 3
+# Nothing was found, as opposed to a download that broke.
+NO_RELEASE = {"Kein passender Torrent gefunden", "Kein passender Download gefunden"}
 
 
 def request_status(item_statuses: Iterable[str], current: str) -> str:
@@ -171,7 +177,7 @@ class DownloadManager:
                 .order_by(DownloadItem.created_at, DownloadItem.position)
                 .with_for_update(
                     skip_locked=True,
-                    of=(DownloadItem, DownloadRequest) if cfg.downloads.torrent_enabled else DownloadItem,
+                    of=(DownloadItem, DownloadRequest) if cfg.downloads.releases_enabled else DownloadItem,
                 )
                 .limit(1)
             )
@@ -182,11 +188,11 @@ class DownloadManager:
             request = await db.scalar(
                 select(DownloadRequest).where(DownloadRequest.id == item.request_id).with_for_update()
             )
-            if request.kind == "upgrade" and not cfg.downloads.torrent_enabled:
+            if request.kind == "upgrade" and not cfg.downloads.releases_enabled:
                 await db.commit()
                 await self._torrent_fallback(request.id, "Torrents sind deaktiviert")
                 return True
-            torrent = cfg.downloads.torrent_enabled and (
+            torrent = cfg.downloads.releases_enabled and (
                 request.kind == "upgrade" or (request.kind == "album" and request.torrent_status is None)
             )
             if torrent:
@@ -216,15 +222,23 @@ class DownloadManager:
                 metas = [TrackMeta.model_validate(item.meta) for item in request.items]
             meta = metas[0]
             results = await prowlarr.search(cfg, search_query(meta.album_artist, meta.album))
-            candidates = ranked(
+            wanted = (
                 results,
                 meta.album_artist,
                 meta.album,
                 sum(m.duration or 0 for m in metas),
                 cfg.downloads.torrent_min_seeders,
             )
+            if cfg.downloads.usenet_enabled and await self._usenet_start(cfg, request, ranked(*wanted, "usenet")):
+                return
+            candidates = ranked(*wanted) if cfg.downloads.torrent_enabled else []
             if not candidates:
-                await self._torrent_fallback(request_id, "Kein passender Torrent gefunden")
+                await self._torrent_fallback(
+                    request_id,
+                    "Kein passender Download gefunden"
+                    if cfg.downloads.usenet_enabled
+                    else "Kein passender Torrent gefunden",
+                )
                 return
             # Some indexers list results without a working download link: the next best torrent is still fine.
             error: TorrentError | None = None
@@ -237,28 +251,88 @@ class DownloadManager:
                     error = e
             else:
                 raise error or TorrentError("Torrent-Downloadadresse fehlt")
-            async with SessionLocal() as db:
-                request = await db.scalar(
-                    select(DownloadRequest).where(DownloadRequest.id == request_id).with_for_update()
-                )
-                if request.torrent_status != "searching" or request.status == "cancelled":
-                    return
-                async with QBittorrent(cfg) as qb:
-                    await qb.add(source, str(request.id))
-                request.torrent_status = "downloading"
-                request.torrent_error = None
-                request.torrent_name = chosen["title"]
-                request.torrent_progress = 0
-                request.torrent_progress_at = datetime.now(UTC)
-                await db.execute(
-                    update(DownloadItem)
-                    .where(DownloadItem.request_id == request_id, DownloadItem.status == "searching")
-                    .values(status="downloading", source="torrent")
-                )
-                await recompute_request(db, request)
-                await db.commit()
+            await self._release_added(cfg, request_id, chosen, source, "torrent")
         except TorrentError as e:
             await self._torrent_fallback(request_id, str(e))
+
+    async def _usenet_start(self, cfg: ServerConfig, request: DownloadRequest, candidates: list[dict]) -> bool:
+        """Hands the best Usenet result not tried yet to SABnzbd; False leaves the album to the next source."""
+        tried = list(request.usenet_tried)
+        for chosen in candidates:
+            guid = str(chosen.get("guid") or chosen.get("title"))
+            if len(tried) >= USENET_TRIES:
+                return False
+            if guid in tried:
+                continue
+            tried.append(guid)
+            try:
+                source = await obtain_source(chosen)
+                check_nzb(source)
+            except TorrentError as e:
+                log.warning("Usenet release %r unusable: %s", chosen.get("title"), e)
+                continue
+            try:
+                await self._release_added(cfg, request.id, chosen, source, "usenet", tried)
+                return True
+            except TorrentError as e:
+                # SABnzbd itself is down or misconfigured: another result would not help.
+                log.warning("Usenet download not started: %s", e)
+                return False
+        return False
+
+    async def _release_added(
+        self,
+        cfg: ServerConfig,
+        request_id: uuid.UUID,
+        chosen: dict,
+        source: str | bytes,
+        protocol: str,
+        usenet_tried: list[str] | None = None,
+    ) -> None:
+        """Starts the download in SABnzbd or qBittorrent, unless the request was cancelled meanwhile."""
+        async with SessionLocal() as db:
+            request = await db.scalar(select(DownloadRequest).where(DownloadRequest.id == request_id).with_for_update())
+            if request is None or request.torrent_status != "searching" or request.status == "cancelled":
+                return
+            async with download_client(cfg, protocol) as client:
+                if protocol == "usenet":
+                    await client.add(source, str(request.id), name=chosen["title"])
+                else:
+                    await client.add(source, str(request.id))
+            request.protocol = protocol
+            if usenet_tried is not None:
+                request.usenet_tried = usenet_tried
+            request.torrent_status = "downloading"
+            request.torrent_error = None
+            request.torrent_name = chosen["title"]
+            request.torrent_progress = 0
+            request.torrent_progress_at = datetime.now(UTC)
+            await db.execute(
+                update(DownloadItem)
+                .where(DownloadItem.request_id == request_id, DownloadItem.status == "searching")
+                .values(status="downloading", source=protocol, progress=0)
+            )
+            await recompute_request(db, request)
+            await db.commit()
+
+    async def _usenet_failed(self, request_id: uuid.UUID, reason: str) -> None:
+        """The upload was incomplete or did not contain the songs: the next one, then torrents, then the rest."""
+        log.info("Usenet download failed for %s: %s", request_id, reason)
+        async with SessionLocal() as db:
+            request = await db.scalar(select(DownloadRequest).where(DownloadRequest.id == request_id).with_for_update())
+            if request is None or request.status == "cancelled" or request.torrent_status != "downloading":
+                return
+            # The worker searches again; usenet_tried keeps it from picking the same upload.
+            request.torrent_status = None
+            request.torrent_progress = 0
+            await db.execute(
+                update(DownloadItem)
+                .where(DownloadItem.request_id == request_id, DownloadItem.status == "downloading")
+                .values(status="queued", source=None, progress=0)
+            )
+            await recompute_request(db, request)
+            await db.commit()
+        self.wake()
 
     async def _torrent_fallback(self, request_id: uuid.UUID, error: str) -> None:
         async with SessionLocal() as db:
@@ -286,7 +360,7 @@ class DownloadManager:
             if upgrade:
                 attempt = await self._upgrade_attempt(db, request_id)
                 if attempt is not None:
-                    attempt.result = "no_torrent" if error == "Kein passender Torrent gefunden" else "failed"
+                    attempt.result = "no_torrent" if error in NO_RELEASE else "failed"
             await recompute_request(db, request)
             await db.commit()
         self.wake()
@@ -326,7 +400,7 @@ class DownloadManager:
         """Delete finished torrents (and their files) once they seeded long enough; the library has its own copies."""
         async with SessionLocal() as db:
             cfg = await load_config(db)
-            if not cfg.downloads.torrent_enabled:
+            if not cfg.downloads.releases_enabled:
                 return 0
             busy = {
                 str(i)
@@ -336,8 +410,10 @@ class DownloadManager:
                     )
                 )
             }
+        deleted = await self._usenet_cleanup(cfg, busy)
+        if not cfg.downloads.torrent_enabled:
+            return deleted
         cutoff = time.time() - cfg.downloads.torrent_seed_days * 86400
-        deleted = 0
         async with QBittorrent(cfg) as qb:
             for torrent in await qb.all():
                 tags = {t.strip() for t in str(torrent.get("tags") or "").split(",")}
@@ -358,14 +434,38 @@ class DownloadManager:
                     deleted += 1
         return deleted
 
+    async def _usenet_cleanup(self, cfg: ServerConfig, busy: set[str]) -> int:
+        """Jobs in our SABnzbd category no request waits for (SABnzbd was down when they should have been deleted)."""
+        if not cfg.downloads.usenet_enabled:
+            return 0
+        deleted = 0
+        try:
+            async with SABnzbd(cfg) as sab:
+                for job in await sab.all():
+                    if not any(id in job["name"] for id in busy):
+                        await sab.delete(job["hash"], True)
+                        deleted += 1
+        except TorrentError as e:
+            log.warning("Usenet cleanup failed: %s", e)
+        return deleted
+
     async def _torrent_poll(self, request_id: uuid.UUID) -> None:
         try:
             async with SessionLocal() as db:
                 cfg = await load_config(db)
-            async with QBittorrent(cfg) as qb:
+                protocol = await db.scalar(select(DownloadRequest.protocol).where(DownloadRequest.id == request_id))
+            usenet = protocol == "usenet"
+            async with download_client(cfg, protocol) as qb:
                 info = await qb.info(str(request_id))
                 if info is None:
-                    await self._torrent_fallback(request_id, "Torrent verschwunden")
+                    if usenet:
+                        await self._usenet_failed(request_id, "Usenet-Download verschwunden")
+                    else:
+                        await self._torrent_fallback(request_id, "Torrent verschwunden")
+                    return
+                if info.get("state") == "error" and usenet:
+                    await qb.delete(info["hash"], True)
+                    await self._usenet_failed(request_id, info["error"])
                     return
                 async with SessionLocal() as db:
                     request = await db.scalar(
@@ -395,9 +495,12 @@ class DownloadManager:
                     await self._torrent_import(request)
                 elif stalled:
                     await qb.delete(info["hash"], True)
-                    await self._torrent_fallback(request_id, "Torrent ohne Fortschritt")
+                    if usenet:
+                        await self._usenet_failed(request_id, "Usenet-Download ohne Fortschritt")
+                    else:
+                        await self._torrent_fallback(request_id, "Torrent ohne Fortschritt")
         except TorrentError as e:
-            # qBittorrent briefly unreachable (VPN reconnect, redeploy): keep waiting, the stall timeout still applies.
+            # Briefly unreachable (VPN reconnect, redeploy): keep waiting, the stall timeout still applies.
             async with SessionLocal() as db:
                 request = await db.get(DownloadRequest, request_id)
                 cfg = await load_config(db)
@@ -428,7 +531,8 @@ class DownloadManager:
             cfg = await load_config(db)
             attempt = await self._upgrade_attempt(db, request.id) if request.kind == "upgrade" else None
             attempt_album_id = attempt.album_id if attempt is not None else None
-            async with QBittorrent(cfg) as qb:
+            protocol = request.protocol or "torrent"
+            async with download_client(cfg, protocol) as qb:
                 info = await qb.info(str(request.id))
                 if info is None:
                     raise TorrentError("Torrent verschwunden")
@@ -473,11 +577,29 @@ class DownloadManager:
             matched[item_id] = pair[2]
             used.add(pair[2])
             del candidates[item_id]
+        if protocol == "usenet" and not matched:
+            # Nothing usable inside (still packed, untagged, something else): try the next one.
+            async with SessionLocal() as db:
+                await db.execute(
+                    update(DownloadRequest)
+                    .where(DownloadRequest.id == request.id)
+                    .values(torrent_status="downloading")
+                )
+                await db.execute(
+                    update(DownloadItem)
+                    .where(DownloadItem.request_id == request.id, DownloadItem.status == "processing")
+                    .values(status="downloading")
+                )
+                await db.commit()
+            async with download_client(cfg, protocol) as client:
+                await client.delete(info["hash"], True)
+            await self._usenet_failed(request.id, "Songs nicht im Download enthalten")
+            return
         upgraded = False
         for item in items:
             if item.id not in matched:
                 if request.kind == "upgrade":
-                    await self._change(item.id, status="failed", error="Nicht im Torrent enthalten")
+                    await self._change(item.id, status="failed", error="Nicht im Download enthalten")
                 else:
                     await self._change(item.id, status="queued", source=None, progress=0)
                 continue
@@ -499,7 +621,7 @@ class DownloadManager:
                     continue
                 upgraded = True
                 await self._change(
-                    item.id, status="done", source="torrent", track_id=imported.id, progress=1, error=None
+                    item.id, status="done", source=protocol, track_id=imported.id, progress=1, error=None
                 )
                 continue
             rel = target_relpath(meta, path.suffix)
@@ -519,7 +641,7 @@ class DownloadManager:
                     raise ValueError("Audiodatei nicht importierbar")
                 imported.is_temporary = request.is_temporary
                 await db.commit()
-            await self._change(item.id, status="done", source="torrent", track_id=imported.id, progress=1, error=None)
+            await self._change(item.id, status="done", source=protocol, track_id=imported.id, progress=1, error=None)
         async with SessionLocal() as db:
             request = await db.scalar(select(DownloadRequest).where(DownloadRequest.id == request.id).with_for_update())
             request.torrent_status = "done"
@@ -529,6 +651,13 @@ class DownloadManager:
                     attempt.result = "upgraded" if upgraded else "not_better"
             await recompute_request(db, request)
             await db.commit()
+        if protocol == "usenet":
+            # Nothing to seed: the library has its own copies.
+            try:
+                async with download_client(cfg, protocol) as client:
+                    await client.delete(info["hash"], True)
+            except TorrentError as e:
+                log.warning("Usenet download not removed: %s", e)
         self.wake()
 
     async def _change(self, item_id: uuid.UUID, **values: Any) -> None:
@@ -761,7 +890,7 @@ class DownloadManager:
         torrent_active = request.torrent_status in {"searching", "downloading"}
         if request.torrent_status == "downloading":
             try:
-                async with QBittorrent(await load_config(db)) as qb:
+                async with download_client(await load_config(db), request.protocol) as qb:
                     info = await qb.info(str(request.id))
                     if info is not None:
                         await qb.delete(info["hash"], True)

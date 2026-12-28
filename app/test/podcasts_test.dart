@@ -25,6 +25,7 @@ import 'package:resonance/player/engine.dart';
 import 'package:resonance/player/equalizer.dart';
 import 'package:resonance/player/connect.dart';
 import 'package:resonance/player/player.dart';
+import 'package:resonance/reader/reading.dart';
 import 'package:resonance/ui/pages/book_pages.dart';
 import 'package:resonance/ui/pages/now_playing_page.dart';
 import 'package:resonance/ui/pages/podcast_pages.dart';
@@ -374,6 +375,7 @@ void main() {
         ),
         bookLibraryProvider.overrideWith((ref, query) async => [_ebook]),
         bookRequestsProvider.overrideWith((ref, all) async => []),
+        readingBooksProvider.overrideWith((ref) async => [(book: _ebook, percentage: 0.4)]),
       ],
     );
   });

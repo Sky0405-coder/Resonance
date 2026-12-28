@@ -767,6 +767,7 @@ class _ServerTab extends ConsumerWidget {
         final radio = c['radio'] as Map;
         final mixes = (c['mixes'] ?? const {}) as Map;
         final dl = c['downloads'] as Map;
+        final releases = (dl['usenet_enabled'] ?? false) || (dl['torrent_enabled'] ?? false);
         final lib = (c['library'] ?? const {}) as Map;
         final lyrics = (c['lyrics'] ?? const {}) as Map;
         final abs = (c['audiobookshelf'] ?? const {}) as Map;
@@ -1258,6 +1259,33 @@ class _ServerTab extends ConsumerWidget {
             ),
             _Group(context.l10n.navDownloads),
             SwitchListTile(
+              title: Text(context.l10n.adminUsenet),
+              subtitle: Text(context.l10n.adminUsenetHint),
+              value: dl['usenet_enabled'] ?? false,
+              onChanged: (v) => patch({
+                'downloads': {'usenet_enabled': v},
+              }),
+            ),
+            if (dl['usenet_enabled'] ?? false) ...[
+              _TextTile(
+                title: context.l10n.adminSabnzbdUrl,
+                value: dl['sabnzbd_url'] ?? '',
+                hint: context.l10n.adminSabnzbdUrlHint,
+                onChanged: (v) => patch({
+                  'downloads': {'sabnzbd_url': v},
+                }),
+              ),
+              _TextTile(
+                title: context.l10n.adminSabnzbdApiKey,
+                value: dl['sabnzbd_api_key'] ?? '',
+                secret: true,
+                hint: context.l10n.adminSabnzbdApiKeyHint,
+                onChanged: (v) => patch({
+                  'downloads': {'sabnzbd_api_key': v},
+                }),
+              ),
+            ],
+            SwitchListTile(
               title: Text(context.l10n.adminAlbumTorrents),
               subtitle: Text(context.l10n.adminAlbumTorrentsHint),
               value: dl['torrent_enabled'] ?? false,
@@ -1266,15 +1294,6 @@ class _ServerTab extends ConsumerWidget {
               }),
             ),
             if (dl['torrent_enabled'] ?? false) ...[
-              _TextTile(
-                title: context.l10n.adminProwlarrApiKey,
-                value: dl['prowlarr_api_key'] ?? '',
-                secret: true,
-                hint: context.l10n.adminProwlarrApiKeyHint,
-                onChanged: (v) => patch({
-                  'downloads': {'prowlarr_api_key': v},
-                }),
-              ),
               _TextTile(
                 title: context.l10n.adminQbittorrentUsername,
                 value: dl['qbittorrent_username'] ?? '',
@@ -1298,18 +1317,29 @@ class _ServerTab extends ConsumerWidget {
                 }),
               ),
               _NumberTile(
-                title: context.l10n.adminTorrentTimeout,
-                value: dl['torrent_timeout_minutes'] ?? 60,
-                onChanged: (v) => patch({
-                  'downloads': {'torrent_timeout_minutes': v},
-                }),
-              ),
-              _NumberTile(
                 title: context.l10n.adminTorrentSeedDays,
                 subtitle: context.l10n.adminTorrentSeedDaysHint,
                 value: dl['torrent_seed_days'] ?? 7,
                 onChanged: (v) => patch({
                   'downloads': {'torrent_seed_days': v},
+                }),
+              ),
+            ],
+            if (releases) ...[
+              _TextTile(
+                title: context.l10n.adminProwlarrApiKey,
+                value: dl['prowlarr_api_key'] ?? '',
+                secret: true,
+                hint: context.l10n.adminProwlarrApiKeyHint,
+                onChanged: (v) => patch({
+                  'downloads': {'prowlarr_api_key': v},
+                }),
+              ),
+              _NumberTile(
+                title: context.l10n.adminTorrentTimeout,
+                value: dl['torrent_timeout_minutes'] ?? 60,
+                onChanged: (v) => patch({
+                  'downloads': {'torrent_timeout_minutes': v},
                 }),
               ),
               const _TorrentCheckTile(),
@@ -1773,8 +1803,12 @@ class _TorrentCheckTileState extends ConsumerState<_TorrentCheckTile> {
           if (_result != null) ...[
             const SizedBox(height: 8),
             line(context.l10n.adminProwlarr, _result!['prowlarr'] as Map?),
-            const SizedBox(height: 4),
-            line(context.l10n.adminQbittorrent, _result!['qbittorrent'] as Map?),
+            // Only what is switched on is checked.
+            for (final (key, label) in [
+              ('sabnzbd', context.l10n.adminSabnzbd),
+              ('qbittorrent', context.l10n.adminQbittorrent),
+            ])
+              if (_result![key] case final Map state) ...[const SizedBox(height: 4), line(label, state)],
           ],
         ],
       ),

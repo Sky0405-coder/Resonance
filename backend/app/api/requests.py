@@ -21,7 +21,7 @@ from app.schemas import (
     SourceIn,
     UserRef,
 )
-from app.services.downloads import create_request, manager, recompute_request, set_item_source
+from app.services.downloads import NO_RELEASE, create_request, manager, recompute_request, set_item_source
 
 router = APIRouter(prefix="/api/requests", tags=["requests"])
 
@@ -44,6 +44,7 @@ def _out(request: DownloadRequest, lang: str) -> DownloadRequestDetail:
         status=request.status,
         is_temporary=request.is_temporary,
         note=request.note,
+        protocol=request.protocol,
         torrent_status=request.torrent_status,
         torrent_name=request.torrent_name,
         torrent_progress=request.torrent_progress,
@@ -202,11 +203,12 @@ async def cancel(id: uuid.UUID, user: CurrentUser, db: DB, http_request: Request
 
 
 async def _retry(db: AsyncSession, request: DownloadRequest) -> int:
-    no_torrent = {"Kein passender Torrent gefunden", "Torrents sind deaktiviert"}
-    if request.kind == "album" and request.torrent_status == "failed" and request.torrent_error not in no_torrent:
-        # The torrent broke (outage, stall), it was not missing: a retry starts with a fresh torrent search.
+    not_broken = NO_RELEASE | {"Torrents sind deaktiviert"}
+    if request.kind == "album" and request.torrent_status == "failed" and request.torrent_error not in not_broken:
+        # The download broke (outage, stall), it was not missing: a retry starts with a fresh search.
         request.torrent_status = None
         request.torrent_error = None
+        request.usenet_tried = []
     retried = 0
     for item in request.items:
         if item.status == "failed":

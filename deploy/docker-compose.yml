@@ -1,16 +1,18 @@
 # Resonance with docker compose, from the prebuilt image (no build needed).
 #
 #   1. Copy this file and .env.example into a folder, rename .env.example to .env and fill it in.
-#   2. docker compose up -d            (with torrents and/or audiobooks: see the profiles below)
+#   2. docker compose up -d            (with Usenet, torrents, audiobooks: see the profiles below)
 #      Missing folders are created on the first start and belong to PUID/PGID.
 #   3. Open http://<server>:8765, create the admin account (the first account becomes admin) and start a library scan
 #      in the admin dashboard.
 #
 # Optional parts, switched on with profiles:
+#   docker compose --profile usenet up -d        Prowlarr + SABnzbd (needs a Usenet provider and a Usenet indexer)
 #   docker compose --profile torrents up -d      Prowlarr + qBittorrent behind a VPN (gluetun kill switch)
 #   docker compose --profile audiobooks up -d    Audiobookshelf for audiobooks
-# Both can be combined. Afterwards connect them in Admin → Server (Prowlarr API key and qBittorrent login,
-# Audiobookshelf address as reachable from outside, e.g. https://audio.example.com or http://<server>:13378).
+# They can be combined; with Usenet and torrents both on, Usenet is tried first. Afterwards connect them in
+# Admin → Server (Prowlarr API key, SABnzbd address http://sabnzbd:8080 and API key, qBittorrent login, Audiobookshelf
+# address as reachable from outside, e.g. https://audio.example.com or http://<server>:13378).
 
 services:
   resonance:
@@ -123,9 +125,10 @@ services:
       gluetun:
         condition: service_started
 
+  # --- profiles "torrents" and "usenet" -----------------------------------------------------------------------
   prowlarr:
     image: lscr.io/linuxserver/prowlarr:latest
-    profiles: [torrents]
+    profiles: [torrents, usenet]
     restart: unless-stopped
     environment:
       PUID: ${PUID:-1000}
@@ -135,6 +138,26 @@ services:
       - ${APPDATA_PATH:-./data}/prowlarr:/config
     ports:
       - "${PROWLARR_PORT:-9696}:9696"
+
+  # --- profile "usenet" ---------------------------------------------------------------------------------------
+  # In the setup wizard enter the Usenet provider; then set both folders under Config → Folders to
+  # /data/downloads/usenet/incomplete and /data/downloads/usenet/complete.
+  sabnzbd:
+    image: lscr.io/linuxserver/sabnzbd:latest
+    # SABnzbd refuses host names it does not know; the container's own name is on its list from the first start.
+    hostname: sabnzbd
+    profiles: [usenet]
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - ${APPDATA_PATH:-./data}/sabnzbd:/config
+      # Same path as in Resonance, which copies finished downloads from here into the library.
+      - ${DOWNLOADS_PATH:-./data/downloads}:/data/downloads
+    ports:
+      - "${SABNZBD_PORT:-8085}:8080"
 
   # --- profile "audiobooks" -----------------------------------------------------------------------------------
   audiobookshelf:

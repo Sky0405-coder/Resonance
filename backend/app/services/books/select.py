@@ -4,7 +4,13 @@ from app.services.books.text import BOOK_FORMATS, book_norm, last_name
 
 
 def choose_book(
-    results: list[dict], title: str, authors: list[str], language: str, min_seeders: int, exclude_guids: list[str]
+    results: list[dict],
+    title: str,
+    authors: list[str],
+    language: str,
+    min_seeders: int,
+    exclude_guids: list[str],
+    protocol: str = "torrent",
 ) -> dict | None:
     candidates = []
     t = book_norm(title)
@@ -16,8 +22,11 @@ def choose_book(
     en = {"english", "eng"}
     other = set("french francais spanish espanol italian italiano dutch polish russian".split())
     for result in results:
-        seeders, size = result.get("seeders") or 0, result.get("size") or 0
-        if result.get("protocol") != "torrent" or seeders < min_seeders or result.get("guid") in exclude_guids:
+        usenet = protocol == "usenet"
+        seeders, size = result.get("grabs" if usenet else "seeders") or 0, result.get("size") or 0
+        if result.get("protocol") != protocol or (not usenet and seeders < min_seeders):
+            continue
+        if result.get("guid") in exclude_guids:
             continue
         if not 1024 <= size <= 250 * 1024**2:
             continue

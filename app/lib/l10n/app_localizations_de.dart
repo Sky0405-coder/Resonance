@@ -596,7 +596,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get downloadsTorrent => 'Torrent';
 
   @override
-  String get downloadsSearchingTorrent => 'Suche Torrent …';
+  String get downloadsSearchingTorrent => 'Suche Download …';
 
   @override
   String downloadsTorrentProgress(String name, int progress) {
@@ -604,7 +604,20 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get downloadsImportingTorrent => 'Torrent wird importiert …';
+  String get downloadsImportingTorrent => 'Download wird importiert …';
+
+  @override
+  String get downloadsUsenet => 'Usenet';
+
+  @override
+  String downloadsUsenetProgress(String name, int progress) {
+    return 'Usenet: $name ($progress %)';
+  }
+
+  @override
+  String downloadsUsenetName(String name) {
+    return 'Usenet: $name';
+  }
 
   @override
   String downloadsTorrentName(String name) {
@@ -613,7 +626,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String downloadsTorrentFallback(String error) {
-    return 'Kein Torrent – lade über YouTube Music$error';
+    return 'Kein Album-Download – lade über YouTube Music$error';
   }
 
   @override
@@ -1531,6 +1544,25 @@ class AppLocalizationsDe extends AppLocalizations {
   String get adminAudiobookshelfAddressHint => 'z. B. https://audio.example.com – auch für externe Apps gedacht';
 
   @override
+  String get adminUsenet => 'Usenet für Alben und E-Books';
+
+  @override
+  String get adminUsenetHint =>
+      'Wird vor allen anderen Quellen versucht: sucht über Prowlarr und lädt mit SABnzbd. Was dort fehlt oder unvollständig ist, kommt aus den Quellen darunter.';
+
+  @override
+  String get adminSabnzbdUrl => 'SABnzbd-Adresse';
+
+  @override
+  String get adminSabnzbdUrlHint => 'So wie der Server sie erreicht, z. B. http://sabnzbd:8080';
+
+  @override
+  String get adminSabnzbdApiKey => 'SABnzbd-API-Schlüssel';
+
+  @override
+  String get adminSabnzbdApiKeyHint => 'SABnzbd → Config → General → API Key';
+
+  @override
   String get adminAlbumTorrents => 'Torrents für Alben';
 
   @override
@@ -1628,7 +1660,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get adminQualityUpgradesHint =>
-      'Sucht im Hintergrund bessere Versionen (Torrent) für Songs in niedriger Qualität und ersetzt sie. Benötigt aktivierte Torrents.';
+      'Sucht im Hintergrund bessere Versionen (Usenet, Torrent) für Songs in niedriger Qualität und ersetzt sie. Benötigt Usenet oder Torrents.';
 
   @override
   String get adminAutoApprove => 'Anfragen automatisch genehmigen';
@@ -1666,6 +1698,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get adminQbittorrent => 'qBittorrent';
+
+  @override
+  String get adminSabnzbd => 'SABnzbd';
 
   @override
   String editorSavedTrack(String title, String artist, String album) {
@@ -2853,6 +2888,100 @@ class AppLocalizationsDe extends AppLocalizations {
   String get booksDownload => 'Herunterladen';
 
   @override
+  String get readerRead => 'Lesen';
+
+  @override
+  String get readerContinue => 'Weiterlesen';
+
+  @override
+  String readerContinueAt(int percent) {
+    return 'Weiterlesen ($percent %)';
+  }
+
+  @override
+  String get readerOpenExternal => 'In anderer App öffnen';
+
+  @override
+  String get readerContents => 'Inhalt';
+
+  @override
+  String get readerNoContents => 'Dieses Buch hat kein Inhaltsverzeichnis.';
+
+  @override
+  String get readerAppearance => 'Darstellung';
+
+  @override
+  String get readerFontSize => 'Schriftgröße';
+
+  @override
+  String get readerSmaller => 'Kleiner';
+
+  @override
+  String get readerLarger => 'Größer';
+
+  @override
+  String get readerFont => 'Schrift';
+
+  @override
+  String get readerSerif => 'Mit Serifen';
+
+  @override
+  String get readerSans => 'Ohne Serifen';
+
+  @override
+  String get readerLineSpacing => 'Zeilenabstand';
+
+  @override
+  String get readerMargins => 'Ränder';
+
+  @override
+  String get readerNarrow => 'Schmal';
+
+  @override
+  String get readerNormal => 'Normal';
+
+  @override
+  String get readerWide => 'Breit';
+
+  @override
+  String get readerJustify => 'Blocksatz';
+
+  @override
+  String get readerThemeDark => 'Dunkel';
+
+  @override
+  String get readerThemeBlack => 'Schwarz';
+
+  @override
+  String get readerThemeSepia => 'Sepia';
+
+  @override
+  String get readerThemeLight => 'Hell';
+
+  @override
+  String readerPagesLeft(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Noch $count Seiten im Kapitel',
+      one: 'Noch 1 Seite im Kapitel',
+      zero: 'Letzte Seite im Kapitel',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String readerBackTo(int percent) {
+    return 'Zurück zu $percent %';
+  }
+
+  @override
+  String get readerFailed => 'Dieses E-Book lässt sich hier nicht anzeigen.';
+
+  @override
+  String get readerEncrypted => 'Dieses E-Book ist kopiergeschützt und lässt sich hier nicht anzeigen.';
+
+  @override
   String get booksEdit => 'Bearbeiten';
 
   @override
@@ -2971,7 +3100,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get adminBooksDailyLimit => 'Bücher pro Nutzer und Tag (0 = unbegrenzt)';
 
   @override
-  String get adminBooksTorrentsHint => 'Automatische Downloads nutzen die Torrent-Einstellungen unter Downloads.';
+  String get adminBooksTorrentsHint =>
+      'Automatische Downloads nutzen Usenet und Torrents, beides unter Downloads einzustellen.';
 
   @override
   String get editorSourceApple => 'Apple Music';

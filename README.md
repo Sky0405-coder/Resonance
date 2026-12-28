@@ -26,7 +26,8 @@ Desktop, Web und Fernseher.
 - Hörbücher (Audiobookshelf) und E-Books
 
 **Bibliothek pflegen**
-- Anfragen mit Freigabe und Tageslimit, Downloads über YouTube Music, Torrents (Prowlarr + qBittorrent)
+- Anfragen mit Freigabe und Tageslimit, Downloads über Usenet (Prowlarr + SABnzbd), Torrents (Prowlarr +
+  qBittorrent) und YouTube Music
 - Automatisches Tagging (MusicBrainz, Deezer, Apple Music, Discogs), Genres (Last.fm), Künstlerbilder und -texte
 - Import-Ordner, Duplikat-Erkennung per Audio-Fingerabdruck, Qualitäts-Upgrades
 - Spotify-Import und -Abgleich von Playlists
@@ -74,6 +75,7 @@ Optionale Teile werden über Profile zugeschaltet (auch kombinierbar):
 
 | Profil | Startet | Wofür |
 | --- | --- | --- |
+| `usenet` | SABnzbd, Prowlarr | Automatische Downloads von Alben und E-Books, werden vor Torrents versucht |
 | `torrents` | gluetun (VPN mit Kill-Switch), qBittorrent, Prowlarr | Automatische Downloads von Alben, Songs und E-Books |
 | `audiobooks` | Audiobookshelf | Hörbücher-Tab in der App |
 
@@ -94,6 +96,12 @@ Aktualisieren: `docker compose pull && docker compose up -d`. Eine feste Version
 - **Prowlarr + qBittorrent hinter einem VPN** (Profil `torrents`) für Downloads. Am besten ein Anbieter mit
   Port-Forwarding (z. B. ProtonVPN), sonst seeden Torrents kaum. In Prowlarr die Indexer anlegen, dann unter
   Admin → Server den Prowlarr-API-Key und den qBittorrent-Login eintragen.
+- **Prowlarr + SABnzbd** (Profil `usenet`) für Downloads aus dem Usenet, sofern ein Usenet-Provider und ein
+  Usenet-Indexer vorhanden sind. In SABnzbd den Provider und unter Config → Folders die Ordner
+  `/data/downloads/usenet/incomplete` und `/data/downloads/usenet/complete` eintragen, dann unter Admin → Server
+  Usenet einschalten und Adresse (`http://sabnzbd:8080`) und API-Key von SABnzbd eintragen. Ein schon vorhandenes
+  SABnzbd geht auch: Resonance muss es erreichen und seinen Ordner für fertige Downloads unter demselben Pfad sehen.
+  Lehnt SABnzbd den Hostnamen ab, ihn dort unter Config → Special → `host_whitelist` ergänzen.
 - **Kostenlose API-Schlüssel** unter Admin → Server, alle optional:
   - AcoustID (acoustid.org/new-application): erkennt Songs am Audio-Fingerabdruck beim Import
   - Last.fm (last.fm/api): Genres und Tags für Song-Radio und Mixe

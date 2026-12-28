@@ -313,7 +313,7 @@
   "downloadsDeleteEntry": "Eintrag löschen",
   "catalogYouTubeMusic": "YouTube Music",
   "downloadsTorrent": "Torrent",
-  "downloadsSearchingTorrent": "Suche Torrent …",
+  "downloadsSearchingTorrent": "Suche Download …",
   "downloadsTorrentProgress": "Torrent: {name} ({progress} %)",
   "@downloadsTorrentProgress": {
     "placeholders": {
@@ -325,7 +325,27 @@
       }
     }
   },
-  "downloadsImportingTorrent": "Torrent wird importiert …",
+  "downloadsImportingTorrent": "Download wird importiert …",
+  "downloadsUsenet": "Usenet",
+  "downloadsUsenetProgress": "Usenet: {name} ({progress} %)",
+  "@downloadsUsenetProgress": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "progress": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadsUsenetName": "Usenet: {name}",
+  "@downloadsUsenetName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "downloadsTorrentName": "Torrent: {name}",
   "@downloadsTorrentName": {
     "placeholders": {
@@ -334,7 +354,7 @@
       }
     }
   },
-  "downloadsTorrentFallback": "Kein Torrent – lade über YouTube Music{error}",
+  "downloadsTorrentFallback": "Kein Album-Download – lade über YouTube Music{error}",
   "@downloadsTorrentFallback": {
     "placeholders": {
       "error": {
@@ -901,6 +921,12 @@
   "adminEnableAudiobookshelfHint": "Zeigt den Tab „Hörbücher“. Jeder Benutzer meldet sich dort mit seinem eigenen Audiobookshelf-Konto an.",
   "adminAudiobookshelfAddress": "Audiobookshelf-Adresse",
   "adminAudiobookshelfAddressHint": "z. B. https://audio.example.com – auch für externe Apps gedacht",
+  "adminUsenet": "Usenet für Alben und E-Books",
+  "adminUsenetHint": "Wird vor allen anderen Quellen versucht: sucht über Prowlarr und lädt mit SABnzbd. Was dort fehlt oder unvollständig ist, kommt aus den Quellen darunter.",
+  "adminSabnzbdUrl": "SABnzbd-Adresse",
+  "adminSabnzbdUrlHint": "So wie der Server sie erreicht, z. B. http://sabnzbd:8080",
+  "adminSabnzbdApiKey": "SABnzbd-API-Schlüssel",
+  "adminSabnzbdApiKeyHint": "SABnzbd → Config → General → API Key",
   "adminAlbumTorrents": "Torrents für Alben",
   "adminAlbumTorrentsHint": "Sucht Alben zuerst über Prowlarr (öffentliche Tracker) und lädt sie mit qBittorrent über das VPN. Was dort fehlt, kommt von YouTube Music.",
   "adminProwlarrApiKey": "Prowlarr-API-Schlüssel",
@@ -932,7 +958,7 @@
   "downloadsQualityUpgrade": "Qualitäts-Upgrade",
   "adminQualityUpgradeSearchNow": "Jetzt suchen",
   "adminQualityUpgradeStarted": "Suche gestartet",
-  "adminQualityUpgradesHint": "Sucht im Hintergrund bessere Versionen (Torrent) für Songs in niedriger Qualität und ersetzt sie. Benötigt aktivierte Torrents.",
+  "adminQualityUpgradesHint": "Sucht im Hintergrund bessere Versionen (Usenet, Torrent) für Songs in niedriger Qualität und ersetzt sie. Benötigt Usenet oder Torrents.",
   "adminAutoApprove": "Anfragen automatisch genehmigen",
   "adminAutoApproveHint": "Sonst muss ein Admin Anfragen von Benutzern freigeben",
   "adminDailyLimit": "Tageslimit pro Benutzer",
@@ -950,6 +976,7 @@
   "adminTestKey": "Schlüssel testen",
   "adminProwlarr": "Prowlarr",
   "adminQbittorrent": "qBittorrent",
+  "adminSabnzbd": "SABnzbd",
   "editorSavedTrack": "Gespeichert: {title} – {artist} ({album})",
   "@editorSavedTrack": {
     "placeholders": {
@@ -1663,6 +1690,54 @@
     }
   },
   "booksDownload": "Herunterladen",
+  "readerRead": "Lesen",
+  "readerContinue": "Weiterlesen",
+  "readerContinueAt": "Weiterlesen ({percent} %)",
+  "@readerContinueAt": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "readerOpenExternal": "In anderer App öffnen",
+  "readerContents": "Inhalt",
+  "readerNoContents": "Dieses Buch hat kein Inhaltsverzeichnis.",
+  "readerAppearance": "Darstellung",
+  "readerFontSize": "Schriftgröße",
+  "readerSmaller": "Kleiner",
+  "readerLarger": "Größer",
+  "readerFont": "Schrift",
+  "readerSerif": "Mit Serifen",
+  "readerSans": "Ohne Serifen",
+  "readerLineSpacing": "Zeilenabstand",
+  "readerMargins": "Ränder",
+  "readerNarrow": "Schmal",
+  "readerNormal": "Normal",
+  "readerWide": "Breit",
+  "readerJustify": "Blocksatz",
+  "readerThemeDark": "Dunkel",
+  "readerThemeBlack": "Schwarz",
+  "readerThemeSepia": "Sepia",
+  "readerThemeLight": "Hell",
+  "readerPagesLeft": "{count, plural, =0{Letzte Seite im Kapitel} =1{Noch 1 Seite im Kapitel} other{Noch {count} Seiten im Kapitel}}",
+  "@readerPagesLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerBackTo": "Zurück zu {percent} %",
+  "@readerBackTo": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "readerFailed": "Dieses E-Book lässt sich hier nicht anzeigen.",
+  "readerEncrypted": "Dieses E-Book ist kopiergeschützt und lässt sich hier nicht anzeigen.",
   "booksEdit": "Bearbeiten",
   "booksDelete": "Löschen",
   "booksDeleteConfirm": "„{title}“ aus der Bibliothek löschen?",
@@ -1722,7 +1797,7 @@
   "adminBooksGoogleKey": "Google-Books-API-Schlüssel",
   "adminBooksGoogleKeyHint": "Optional – ohne Schlüssel wird nur Audible durchsucht",
   "adminBooksDailyLimit": "Bücher pro Nutzer und Tag (0 = unbegrenzt)",
-  "adminBooksTorrentsHint": "Automatische Downloads nutzen die Torrent-Einstellungen unter Downloads.",
+  "adminBooksTorrentsHint": "Automatische Downloads nutzen Usenet und Torrents, beides unter Downloads einzustellen.",
   "editorSourceApple": "Apple Music",
   "editorSourceDiscogs": "Discogs",
   "editorSourceDeezer": "Deezer",

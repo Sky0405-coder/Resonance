@@ -1151,7 +1151,7 @@ abstract class AppLocalizations {
   /// No description provided for @downloadsSearchingTorrent.
   ///
   /// In de, this message translates to:
-  /// **'Suche Torrent …'**
+  /// **'Suche Download …'**
   String get downloadsSearchingTorrent;
 
   /// No description provided for @downloadsTorrentProgress.
@@ -1163,8 +1163,26 @@ abstract class AppLocalizations {
   /// No description provided for @downloadsImportingTorrent.
   ///
   /// In de, this message translates to:
-  /// **'Torrent wird importiert …'**
+  /// **'Download wird importiert …'**
   String get downloadsImportingTorrent;
+
+  /// No description provided for @downloadsUsenet.
+  ///
+  /// In de, this message translates to:
+  /// **'Usenet'**
+  String get downloadsUsenet;
+
+  /// No description provided for @downloadsUsenetProgress.
+  ///
+  /// In de, this message translates to:
+  /// **'Usenet: {name} ({progress} %)'**
+  String downloadsUsenetProgress(String name, int progress);
+
+  /// No description provided for @downloadsUsenetName.
+  ///
+  /// In de, this message translates to:
+  /// **'Usenet: {name}'**
+  String downloadsUsenetName(String name);
 
   /// No description provided for @downloadsTorrentName.
   ///
@@ -1175,7 +1193,7 @@ abstract class AppLocalizations {
   /// No description provided for @downloadsTorrentFallback.
   ///
   /// In de, this message translates to:
-  /// **'Kein Torrent – lade über YouTube Music{error}'**
+  /// **'Kein Album-Download – lade über YouTube Music{error}'**
   String downloadsTorrentFallback(String error);
 
   /// No description provided for @commonDurationHoursMinutes.
@@ -2774,6 +2792,42 @@ abstract class AppLocalizations {
   /// **'z. B. https://audio.example.com – auch für externe Apps gedacht'**
   String get adminAudiobookshelfAddressHint;
 
+  /// No description provided for @adminUsenet.
+  ///
+  /// In de, this message translates to:
+  /// **'Usenet für Alben und E-Books'**
+  String get adminUsenet;
+
+  /// No description provided for @adminUsenetHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wird vor allen anderen Quellen versucht: sucht über Prowlarr und lädt mit SABnzbd. Was dort fehlt oder unvollständig ist, kommt aus den Quellen darunter.'**
+  String get adminUsenetHint;
+
+  /// No description provided for @adminSabnzbdUrl.
+  ///
+  /// In de, this message translates to:
+  /// **'SABnzbd-Adresse'**
+  String get adminSabnzbdUrl;
+
+  /// No description provided for @adminSabnzbdUrlHint.
+  ///
+  /// In de, this message translates to:
+  /// **'So wie der Server sie erreicht, z. B. http://sabnzbd:8080'**
+  String get adminSabnzbdUrlHint;
+
+  /// No description provided for @adminSabnzbdApiKey.
+  ///
+  /// In de, this message translates to:
+  /// **'SABnzbd-API-Schlüssel'**
+  String get adminSabnzbdApiKey;
+
+  /// No description provided for @adminSabnzbdApiKeyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'SABnzbd → Config → General → API Key'**
+  String get adminSabnzbdApiKeyHint;
+
   /// No description provided for @adminAlbumTorrents.
   ///
   /// In de, this message translates to:
@@ -2957,7 +3011,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminQualityUpgradesHint.
   ///
   /// In de, this message translates to:
-  /// **'Sucht im Hintergrund bessere Versionen (Torrent) für Songs in niedriger Qualität und ersetzt sie. Benötigt aktivierte Torrents.'**
+  /// **'Sucht im Hintergrund bessere Versionen (Usenet, Torrent) für Songs in niedriger Qualität und ersetzt sie. Benötigt Usenet oder Torrents.'**
   String get adminQualityUpgradesHint;
 
   /// No description provided for @adminAutoApprove.
@@ -3019,6 +3073,12 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'qBittorrent'**
   String get adminQbittorrent;
+
+  /// No description provided for @adminSabnzbd.
+  ///
+  /// In de, this message translates to:
+  /// **'SABnzbd'**
+  String get adminSabnzbd;
 
   /// No description provided for @editorSavedTrack.
   ///
@@ -5072,6 +5132,168 @@ abstract class AppLocalizations {
   /// **'Herunterladen'**
   String get booksDownload;
 
+  /// No description provided for @readerRead.
+  ///
+  /// In de, this message translates to:
+  /// **'Lesen'**
+  String get readerRead;
+
+  /// No description provided for @readerContinue.
+  ///
+  /// In de, this message translates to:
+  /// **'Weiterlesen'**
+  String get readerContinue;
+
+  /// No description provided for @readerContinueAt.
+  ///
+  /// In de, this message translates to:
+  /// **'Weiterlesen ({percent} %)'**
+  String readerContinueAt(int percent);
+
+  /// No description provided for @readerOpenExternal.
+  ///
+  /// In de, this message translates to:
+  /// **'In anderer App öffnen'**
+  String get readerOpenExternal;
+
+  /// No description provided for @readerContents.
+  ///
+  /// In de, this message translates to:
+  /// **'Inhalt'**
+  String get readerContents;
+
+  /// No description provided for @readerNoContents.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Buch hat kein Inhaltsverzeichnis.'**
+  String get readerNoContents;
+
+  /// No description provided for @readerAppearance.
+  ///
+  /// In de, this message translates to:
+  /// **'Darstellung'**
+  String get readerAppearance;
+
+  /// No description provided for @readerFontSize.
+  ///
+  /// In de, this message translates to:
+  /// **'Schriftgröße'**
+  String get readerFontSize;
+
+  /// No description provided for @readerSmaller.
+  ///
+  /// In de, this message translates to:
+  /// **'Kleiner'**
+  String get readerSmaller;
+
+  /// No description provided for @readerLarger.
+  ///
+  /// In de, this message translates to:
+  /// **'Größer'**
+  String get readerLarger;
+
+  /// No description provided for @readerFont.
+  ///
+  /// In de, this message translates to:
+  /// **'Schrift'**
+  String get readerFont;
+
+  /// No description provided for @readerSerif.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit Serifen'**
+  String get readerSerif;
+
+  /// No description provided for @readerSans.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Serifen'**
+  String get readerSans;
+
+  /// No description provided for @readerLineSpacing.
+  ///
+  /// In de, this message translates to:
+  /// **'Zeilenabstand'**
+  String get readerLineSpacing;
+
+  /// No description provided for @readerMargins.
+  ///
+  /// In de, this message translates to:
+  /// **'Ränder'**
+  String get readerMargins;
+
+  /// No description provided for @readerNarrow.
+  ///
+  /// In de, this message translates to:
+  /// **'Schmal'**
+  String get readerNarrow;
+
+  /// No description provided for @readerNormal.
+  ///
+  /// In de, this message translates to:
+  /// **'Normal'**
+  String get readerNormal;
+
+  /// No description provided for @readerWide.
+  ///
+  /// In de, this message translates to:
+  /// **'Breit'**
+  String get readerWide;
+
+  /// No description provided for @readerJustify.
+  ///
+  /// In de, this message translates to:
+  /// **'Blocksatz'**
+  String get readerJustify;
+
+  /// No description provided for @readerThemeDark.
+  ///
+  /// In de, this message translates to:
+  /// **'Dunkel'**
+  String get readerThemeDark;
+
+  /// No description provided for @readerThemeBlack.
+  ///
+  /// In de, this message translates to:
+  /// **'Schwarz'**
+  String get readerThemeBlack;
+
+  /// No description provided for @readerThemeSepia.
+  ///
+  /// In de, this message translates to:
+  /// **'Sepia'**
+  String get readerThemeSepia;
+
+  /// No description provided for @readerThemeLight.
+  ///
+  /// In de, this message translates to:
+  /// **'Hell'**
+  String get readerThemeLight;
+
+  /// No description provided for @readerPagesLeft.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =0{Letzte Seite im Kapitel} =1{Noch 1 Seite im Kapitel} other{Noch {count} Seiten im Kapitel}}'**
+  String readerPagesLeft(int count);
+
+  /// No description provided for @readerBackTo.
+  ///
+  /// In de, this message translates to:
+  /// **'Zurück zu {percent} %'**
+  String readerBackTo(int percent);
+
+  /// No description provided for @readerFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses E-Book lässt sich hier nicht anzeigen.'**
+  String get readerFailed;
+
+  /// No description provided for @readerEncrypted.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses E-Book ist kopiergeschützt und lässt sich hier nicht anzeigen.'**
+  String get readerEncrypted;
+
   /// No description provided for @booksEdit.
   ///
   /// In de, this message translates to:
@@ -5285,7 +5507,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminBooksTorrentsHint.
   ///
   /// In de, this message translates to:
-  /// **'Automatische Downloads nutzen die Torrent-Einstellungen unter Downloads.'**
+  /// **'Automatische Downloads nutzen Usenet und Torrents, beides unter Downloads einzustellen.'**
   String get adminBooksTorrentsHint;
 
   /// No description provided for @editorSourceApple.

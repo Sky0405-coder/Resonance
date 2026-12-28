@@ -12,6 +12,8 @@
 #   PROTON_SERVER_COUNTRIES  e.g. Netherlands,Switzerland
 #   PROWLARR_NETWORK         Docker network of an existing Prowlarr, e.g. the media stack's Coolify network
 #   PROWLARR_URL             e.g. http://prowlarr-<id>:9696
+#   USENET_PATH              host folder that an existing SABnzbd in that network has mounted at /downloads, e.g.
+#                            /mnt/hdd/media/downloads (optional, only for Usenet downloads)
 #   PUID / PGID             owner of the music files on the host (default 1000:1000); missing folders are created
 #                            on start and belong to it
 #   APP_PORT / QBIT_PORT     host ports bound to 127.0.0.1 (for a reverse proxy / Cloudflare tunnel on the host),
@@ -19,6 +21,7 @@
 #
 # Torrents are off by default; enable them in Admin → Server and enter the Prowlarr API key and the
 # qBittorrent credentials there. qBittorrent only ever talks through the VPN (gluetun kill switch).
+# Usenet needs an existing SABnzbd: enter its address (e.g. http://sabnzbd:8080) and API key in the same place.
 
 # Volumes use the long bind syntax: Coolify turns short "${VAR}:/path" entries into named volumes.
 services:
@@ -57,6 +60,12 @@ services:
       - type: bind
         source: ${APPDATA_PATH}/app
         target: /data/app
+        bind:
+          create_host_path: true
+      # SABnzbd's downloads, under the same path as in SABnzbd (it reports finished downloads with its own paths).
+      - type: bind
+        source: ${USENET_PATH:-/tmp/resonance-no-usenet}
+        target: /downloads
         bind:
           create_host_path: true
     ports:
