@@ -20,6 +20,7 @@ _EXACT: dict[str, str] = {
     "Diese Datei ist schon in der Bibliothek": "This file is already in the library",
     "Kein passender Download gefunden": "No matching download found",
     "Falsche Sprache": "Wrong language",
+    "Falsches Buch": "Wrong book",
     "Keine Buchdatei im Download": "No book file in the download",
     "Format wird nicht unterstützt": "Format is not supported",
     "Datei ist zu groß": "File is too large",
@@ -259,6 +260,10 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
     (
         re.compile(r"Prowlarr-Anfrage fehlgeschlagen \(HTTP (?P<status>\d+)\)"),
         r"Prowlarr request failed (HTTP \g<status>)",
+    ),
+    (
+        re.compile(r"Indexer liefert die Datei nicht \(HTTP (?P<status>\d+)\)"),
+        r"The indexer did not deliver the file (HTTP \g<status>)",
     ),
     (
         re.compile(r"SABnzbd-Anfrage fehlgeschlagen \(HTTP (?P<status>\d+)\)"),

@@ -9,6 +9,7 @@ from app.services.books.text import (
     author_sort,
     book_norm,
     clean_audible_title,
+    is_same_title,
     isbn13,
     last_name,
     relpath_for,
@@ -157,6 +158,44 @@ def test_selection_ranking_and_exclusion() -> None:
     assert choose([result(size=20000, seeders=100), result(size=10000, seeders=50)])["size"] == 10000
     assert choose([result()], exclude=["a"]) is None
     assert choose([result(title="Der Schwarm epub")], authors=[]) is not None
+
+
+@pytest.mark.parametrize(
+    ("name", "same"),
+    [
+        ("Dune by Frank Herbert EPUB", True),
+        ("Frank Herbert - Dune (Penguin Classics) (retail) (epub, mobi)", True),
+        ("Frank Herbert - Dune Chronicles 01 - Dune", True),
+        ("Frank.Herbert.Dune.1965.German.EPUB.eBook-GROUP", True),
+        ("Herbert, Frank - Dune epubz[0/5] - Herbert Frank - Dune epub", True),
+        ("Frank_Herbert-Dune", True),
+        ("(Frank Herbert - Dune.epub) 1,04 MB yEnc", True),
+        ("Dune: 40th Anniversary Edition - Frank Herbert", True),
+        ("Dune - Der Wüstenplanet - Frank Herbert", True),
+        ("Dune Messiah by Frank Herbert EPUB", False),
+        ("Frank Herbert - [Dune 02] - Dune Messiah (retail) (epub)", False),
+        ("Frank Herbert - Dune Messiah (Dune, #2)", False),
+        ("Frank Herbert - Children of Dune", False),
+        ("Frank Herbert - Dune 2 epub", False),
+        ("Frank.Herbert.Heretics.of.Dune.epub-GROUP", False),
+    ],
+)
+def test_same_title(name: str, same: bool) -> None:
+    assert is_same_title("Dune", name, ["Frank Herbert"]) is same
+    assert (choose([result(title=name)], "any", "Dune", ["Frank Herbert"]) is not None) == same
+
+
+def test_same_title_others() -> None:
+    weir = ["Andy Weir"]
+    assert is_same_title(
+        "Der Astronaut", "Weir, Andy - Der Astronaut epubz[0/5] - Weir Andy - Der Astronaut epub", weir
+    )
+    assert is_same_title("Der Astronaut", "Weir, Andy - Der Astronaut", weir)
+    assert is_same_title("Dune", "Dune Der Wüstenplanet Heyne", [], "Der Wüstenplanet Heyne Verlag")
+    assert is_same_title("1984", "George Orwell - 1984 (1949)", ["George Orwell"])
+    assert not is_same_title("Die Zwerge", "Markus Heitz - Die Rache der Zwerge", ["Markus Heitz"])
+    # Several words of its own: the looser comparison stays.
+    assert is_same_title("Die drei Sonnen", "Liu Die drei Sonnen Trisolaris Trilogie 1", ["Cixin Liu"])
 
 
 def test_clean_audible_title_spoken_by() -> None:

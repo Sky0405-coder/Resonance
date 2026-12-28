@@ -382,6 +382,17 @@ async def test_wrong_language_three_attempts(env: SimpleNamespace) -> None:
     assert (await detail(env, id))["error"] == "Kein passender Download gefunden"
 
 
+async def test_sequel_is_not_the_book(env: SimpleNamespace) -> None:
+    id = uuid.UUID((await request_book(env)).json()["id"])
+    original = make_epub(env.gateway.root / "sequel.epub", title="Der Schwarm Rückkehr")
+    env.gateway.file_entries = [{"name": original.name, "size": original.stat().st_size}]
+    env.gateway.progress = 1
+    assert await env.manager.process_one()
+    await env.manager._poll(id)
+    row = await detail(env, id)
+    assert (row["status"], row["error"]) == ("queued", "Falsches Buch") and len(env.gateway.deleted) == 1
+
+
 @pytest.mark.parametrize("reason", ["missing", "stall", "no_file", "invalid"])
 async def test_torrent_failures(env: SimpleNamespace, reason: str) -> None:
     id = uuid.UUID((await request_book(env)).json()["id"])
@@ -786,6 +797,26 @@ async def test_usenet_before_torrents(env: SimpleNamespace, monkeypatch: pytest.
         assert (await db.scalar(select(Book))).source == "usenet"
     assert await env.manager.process_one()
     assert (await detail(env, other))["protocol"] == "torrent"
+
+
+async def test_indexer_refusal_is_not_final(env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    sab = Sab(env.tmp / "complete")
+    sab.delivers = False
+    add_sab(sab, monkeypatch, env.gateway)
+    await config(downloads={"usenet_enabled": True, "sabnzbd_url": "http://sab.test", "sabnzbd_api_key": "sab-key"})
+    usenet = {"protocol": "usenet", "magnetUrl": None, "downloadUrl": "https://prowlarr.test/nzb/u1"}
+    env.gateway.results = [{**env.gateway.result("u1"), **usenet}]
+    id = (await request_book(env)).json()["id"]
+    assert await env.manager.process_one() and await env.manager.process_one()
+    row = await detail(env, id)
+    assert row["status"] == "failed" and row["error"] == "Indexer liefert die Datei nicht (HTTP 403)"
+    # Works again later: the same result is taken after all.
+    sab.delivers = True
+    assert (
+        await env.client.post(f"/api/books/requests/{id}/retry", headers=auth(env.admin["token"]))
+    ).status_code == 200
+    assert await env.manager.process_one()
+    assert (await detail(env, id))["protocol"] == "usenet"
 
 
 async def test_usenet_down_goes_straight_to_torrents(env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:

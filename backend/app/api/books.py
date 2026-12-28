@@ -357,6 +357,7 @@ async def retry(id: uuid.UUID, user: CurrentUser, db: DB, http_request: Request)
     if row.status not in {"failed", "cancelled"}:
         raise HTTPException(409, "Anfrage läuft noch")
     row.attempts, row.error, row.status = 0, None, "queued"
+    book_manager.forget_undelivered(id)
     await db.commit()
     book_manager.wake()
     return request_out(await get_request(db, user, id), language(http_request))

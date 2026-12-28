@@ -37,8 +37,10 @@ async def obtain_source(chosen: dict) -> str | bytes:
 
 
 async def _fetch(url: str) -> str | bytes:
+    # Prowlarr may redirect to the indexer itself, and NZBFinder refuses httpx's own name (HTTP 403).
+    headers = {"User-Agent": "Resonance/1.0"}
     try:
-        async with httpx.AsyncClient(timeout=60, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=60, follow_redirects=False, headers=headers) as client:
             for _ in range(20):
                 response = await client.get(url)
                 location = response.headers.get("Location", "")
@@ -52,5 +54,7 @@ async def _fetch(url: str) -> str | bytes:
                     raise TorrentError("Torrent-Download fehlgeschlagen")
                 return response.content
             raise TorrentError("Zu viele Torrent-Weiterleitungen")
+    except httpx.HTTPStatusError as e:
+        raise TorrentError(f"Indexer liefert die Datei nicht (HTTP {e.response.status_code})") from e
     except httpx.HTTPError as e:
         raise TorrentError("Torrent-Download fehlgeschlagen") from e

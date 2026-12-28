@@ -57,6 +57,7 @@ class Sab:
         self.up = True
         self.forbidden = ""
         self.nzb = NZB
+        self.delivers = True
         self.indexers = [{"protocol": "usenet", "enable": True}]
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -116,6 +117,11 @@ def add_sab(sab: Sab, monkeypatch: pytest.MonkeyPatch, gateway: object) -> None:
         if request.url.host == "sab.test":
             return sab.handle(request)
         if request.url.path.startswith("/nzb/"):
+            # Prowlarr redirects to the indexer; NZBFinder sits behind a filter that refuses httpx's own name.
+            if request.url.host != "indexer.test":
+                return httpx.Response(302, headers={"Location": f"https://indexer.test{request.url.path}"})
+            if not sab.delivers or "httpx" in request.headers["User-Agent"]:
+                return httpx.Response(403)
             return httpx.Response(200, content=sab.nzb)
         if request.url.path == "/api/v1/indexer":
             return httpx.Response(200, json=sab.indexers)

@@ -1,6 +1,6 @@
 from rapidfuzz import fuzz
 
-from app.services.books.text import BOOK_FORMATS, book_norm, last_name
+from app.services.books.text import BOOK_FORMATS, book_norm, is_same_title, last_name
 
 
 def choose_book(
@@ -11,6 +11,7 @@ def choose_book(
     min_seeders: int,
     exclude_guids: list[str],
     protocol: str = "torrent",
+    known: str = "",
 ) -> dict | None:
     candidates = []
     t = book_norm(title)
@@ -37,6 +38,8 @@ def choose_book(
         if authors and fuzz.partial_ratio(book_norm(last_name(authors[0])), r) < 90:
             continue
         if (words & reject) - title_words or (" box set " in f" {r} " and " box set " not in f" {t} "):
+            continue
+        if not is_same_title(title, result.get("title", ""), authors, known):
             continue
         preferred, foreign = (de, en | other) if language == "de" else (en, de | other)
         if language != "any" and words & foreign and not words & preferred:

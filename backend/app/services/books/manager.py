@@ -20,7 +20,7 @@ from app.services.books.importer import (
     remove_empty_parents,
 )
 from app.services.books.select import choose_book
-from app.services.books.text import BOOK_FORMATS, last_name, work_key
+from app.services.books.text import BOOK_FORMATS, book_norm, is_same_title, last_name, work_key
 from app.services.server_config import load_config
 from app.services.torrents import TorrentError, obtain_source, prowlarr
 from app.services.torrents.client import download_client
@@ -82,11 +82,17 @@ async def create_request(db: AsyncSession, user: User, body: dict) -> tuple[Book
     return request, True
 
 
+def _known(request: BookRequest) -> str:
+    return " ".join(filter(None, [request.subtitle, request.series, request.publisher]))
+
+
 class BookManager:
     def __init__(self) -> None:
         self._event = asyncio.Event()
         self._workers: list[asyncio.Task] = []
         self._guids: dict[uuid.UUID, str] = {}
+        # Results whose file the indexer did not deliver: skipped until the user retries, they may work later.
+        self._undelivered: dict[uuid.UUID, set[str]] = {}
         self._observed: dict[Path, tuple[int, float]] = {}
         self._processed: dict[Path, int] = {}
 
@@ -149,6 +155,7 @@ class BookManager:
             async with SessionLocal() as db:
                 request = await db.get(BookRequest, request_id)
                 cfg = await load_config(db)
+            undelivered = self._undelivered.get(request_id, set())
             queries = [f"{last_name(request.authors[0])} {request.title}"] if request.authors else []
             queries.append(request.title)
             # Usenet first, torrents second; the last attempt is kept for torrents.
@@ -166,8 +173,9 @@ class BookManager:
                         request.authors,
                         request.language,
                         cfg.downloads.torrent_min_seeders,
-                        request.exclude_guids,
+                        [*request.exclude_guids, *undelivered],
                         protocol,
+                        _known(request),
                     )
                     if match is not None:
                         found.setdefault(protocol, match)
@@ -176,18 +184,20 @@ class BookManager:
             protocol = next((p for p in protocols if p in found), None)
             chosen = found.get(protocol) if protocol else None
             if chosen is None:
-                await self._fail(request_id, "Kein passender Download gefunden")
+                reason = request.error if undelivered else None
+                await self._fail(request_id, reason or "Kein passender Download gefunden")
                 return
             try:
                 source = await obtain_source(chosen)
                 if protocol == "usenet":
                     check_nzb(source)
             except TorrentError as e:
-                # Broken link of this result: exclude it and search again (the worker picks the request up).
+                # Broken link of this result: skip it and search again (the worker picks the request up).
+                log.warning("Book release %r unusable: %s", chosen.get("title"), e)
+                self._undelivered.setdefault(request_id, set()).add(chosen.get("guid", ""))
                 async with SessionLocal() as db:
                     request = await db.scalar(select(BookRequest).where(BookRequest.id == request_id).with_for_update())
                     if request is not None and request.status == "searching":
-                        request.exclude_guids = [*request.exclude_guids, chosen.get("guid", "")]
                         request.attempts += 1
                         request.status = "queued" if request.attempts < MAX_ATTEMPTS else "failed"
                         request.error = str(e)
@@ -319,10 +329,14 @@ class BookManager:
                 if not candidates:
                     raise BookImportError("Keine Buchdatei im Download")
                 path = max(candidates, key=lambda c: c[:2])[2]
-                if path.suffix.lower() == ".epub" and request.language != "any":
-                    language = (await asyncio.to_thread(read_epub, path)).language
-                    if language and language != request.language:
+                if path.suffix.lower() == ".epub":
+                    meta = await asyncio.to_thread(read_epub, path)
+                    if request.language != "any" and meta.language and meta.language != request.language:
                         raise BookImportError("Falsche Sprache")
+                    # Only a title that contains the wanted one says something: many files carry none or a wrong one.
+                    contained = set(book_norm(request.title).split()) <= set(book_norm(meta.title or "").split())
+                    if contained and not is_same_title(request.title, meta.title, request.authors, _known(request)):
+                        raise BookImportError("Falsches Buch")
                 try:
                     book = await import_book(db, path, copy=True, origin=protocol, user=None, request=request)
                 except BookImportError as e:
@@ -375,6 +389,9 @@ class BookManager:
             request.error = reason
             await db.commit()
         self.wake()
+
+    def forget_undelivered(self, request_id: uuid.UUID) -> None:
+        self._undelivered.pop(request_id, None)
 
     async def cancel(self, db: AsyncSession, request: BookRequest) -> None:
         if request.status == "downloading":

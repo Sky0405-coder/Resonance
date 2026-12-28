@@ -58,6 +58,7 @@ PATTERN_CASES = [
     ("Spotify-Fehler (HTTP 403)", "Spotify error (HTTP 403)"),
     ("Audiobookshelf-Fehler (HTTP 503)", "Audiobookshelf error (HTTP 503)"),
     ("Prowlarr-Anfrage fehlgeschlagen (HTTP 401)", "Prowlarr request failed (HTTP 401)"),
+    ("Indexer liefert die Datei nicht (HTTP 403)", "The indexer did not deliver the file (HTTP 403)"),
     ("SABnzbd-Anfrage fehlgeschlagen (HTTP 500)", "SABnzbd request failed (HTTP 500)"),
     ("SABnzbd-Fehler: not implemented", "SABnzbd error: not implemented"),
     (
