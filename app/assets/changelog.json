@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.7.15",
+    "date": "2026-12-28",
+    "de": [
+      "E-Books in der App lesen: „Lesen“ auf der Buchseite öffnet EPUB-Bücher im eigenen Reader. Geblättert wird mit Tippen, Wischen, Pfeiltasten oder Mausrad, auf breiten Fenstern stehen zwei Seiten nebeneinander. Mit Inhaltsverzeichnis, vier Farbschemas, Schriftgröße, Schriftart, Zeilenabstand, Rändern und Blocksatz.",
+      "Die Leseposition gehört zu deinem Konto: Auf jedem Gerät geht es unter „Weiterlesen“ an derselben Stelle weiter, auch nach dem Lesen ohne Verbindung. Der Stand aus KOReader wird übernommen.",
+      "PDF, MOBI und AZW3 öffnen sich weiter in einer anderen App.",
+      "Usenet als Download-Quelle: Der Server lädt Alben, bessere Versionen und E-Books über Prowlarr und SABnzbd. Ist es unter Admin → Server eingerichtet, wird es vor Torrents und YouTube versucht."
+    ],
+    "en": [
+      "Read ebooks in the app: \"Read\" on a book's page opens EPUB books in the app's own reader. Turn pages by tapping, swiping, with the arrow keys or the mouse wheel; wide windows show two pages side by side. With a table of contents, four color themes, font size, font, line spacing, margins and justified text.",
+      "Your place belongs to your account: \"Continue reading\" picks up at the same spot on every device, also after reading without a connection. Progress from KOReader is taken over.",
+      "PDF, MOBI and AZW3 still open in another app.",
+      "Usenet as a download source: the server fetches albums, better versions and ebooks through Prowlarr and SABnzbd. Once set up under Admin → Server, it is tried before torrents and YouTube."
+    ]
+  },
+  {
     "version": "1.7.14",
     "date": "2026-12-13",
     "de": [
